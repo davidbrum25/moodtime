@@ -1,0 +1,7 @@
+mockup.jpg
+.DS_Store
+node_modules/
+.wrangler/
+*.log
+.env
+.env.*

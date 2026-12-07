@@ -1,0 +1,317 @@
+/**
+ * Moodtime — Open-Meteo Forecast, Open-Meteo Geocoding, and Reverse Geocoding client.
+ */
+
+const FORECAST_BASE = 'https://api.open-meteo.com/v1/forecast';
+const GEOCODE_BASE = 'https://geocoding-api.open-meteo.com/v1/search';
+const REVERSE_BDC = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
+const REVERSE_NOMINATIM = 'https://nominatim.openstreetmap.org/reverse';
+
+const DAY_NAMES_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const MONTH_NAMES_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/**
+ * Remove invisible Unicode bidi markers (e.g. \u200e from BigDataCloud) and trim.
+ */
+export function cleanPlaceName(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+}
+
+/**
+ * Find the hourly index matching the target city's current wall-clock hour ("YYYY-MM-DDTHH").
+ */
+export function findCurrentHourIndex(hourlyTimes, currentTimeIso) {
+  if (!Array.isArray(hourlyTimes) || hourlyTimes.length === 0) return 0;
+  if (typeof currentTimeIso === 'string' && currentTimeIso.length >= 13) {
+    const prefix = currentTimeIso.slice(0, 13);
+    const idx = hourlyTimes.findIndex((t) => typeof t === 'string' && t.startsWith(prefix));
+    if (idx !== -1) return idx;
+  }
+  return 0;
+}
+
+function formatDayMeta(dateIso, index) {
+  if (index === 0) return { dayLabel: 'Hoy', dateLabel: formatShortDate(dateIso) };
+  if (index === 1) return { dayLabel: 'Mañana', dateLabel: formatShortDate(dateIso) };
+  const parts = typeof dateIso === 'string' ? dateIso.split('-').map(Number) : [];
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return { dayLabel: '—', dateLabel: '' };
+  }
+  const utcDay = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay();
+  return {
+    dayLabel: DAY_NAMES_ES[utcDay] || '—',
+    dateLabel: `${parts[2]} ${MONTH_NAMES_ES[parts[1] - 1] || ''}`.trim(),
+  };
+}
+
+function formatShortDate(dateIso) {
+  const parts = typeof dateIso === 'string' ? dateIso.split('-').map(Number) : [];
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return '';
+  return `${parts[2]} ${MONTH_NAMES_ES[parts[1] - 1] || ''}`.trim();
+}
+
+/**
+ * Fetch and normalize live + 24h + 7d weather from Open-Meteo.
+ */
+export async function fetchWeather(lat, lon, { signal } = {}) {
+  const params = new URLSearchParams({
+    latitude: Number(lat).toFixed(4),
+    longitude: Number(lon).toFixed(4),
+    current: [
+      'temperature_2m',
+      'apparent_temperature',
+      'relative_humidity_2m',
+      'is_day',
+      'precipitation',
+      'weather_code',
+      'cloud_cover',
+      'pressure_msl',
+      'wind_speed_10m',
+      'wind_direction_10m',
+      'wind_gusts_10m',
+    ].join(','),
+    hourly: [
+      'temperature_2m',
+      'precipitation_probability',
+      'weather_code',
+      'is_day',
+      'visibility',
+      'uv_index',
+      'wind_speed_10m',
+    ].join(','),
+    daily: [
+      'weather_code',
+      'temperature_2m_max',
+      'temperature_2m_min',
+      'sunrise',
+      'sunset',
+      'uv_index_max',
+      'precipitation_probability_max',
+      'wind_speed_10m_max',
+    ].join(','),
+    timezone: 'auto',
+    forecast_days: '7',
+  });
+
+  const response = await fetch(`${FORECAST_BASE}?${params.toString()}`, { signal });
+  if (!response.ok) {
+    throw new Error(`Open-Meteo HTTP ${response.status}`);
+  }
+  const raw = await response.json();
+  if (!raw?.current || !raw?.hourly || !raw?.daily) {
+    throw new Error('Respuesta meteorológica incompleta');
+  }
+
+  const curIdx = findCurrentHourIndex(raw.hourly.time, raw.current.time);
+
+  const current = {
+    timeIso: raw.current.time,
+    temp: raw.current.temperature_2m,
+    feelsLike: raw.current.apparent_temperature,
+    humidity: raw.current.relative_humidity_2m,
+    isDay: raw.current.is_day,
+    precipitation: raw.current.precipitation,
+    weatherCode: raw.current.weather_code,
+    cloudCover: raw.current.cloud_cover,
+    pressure: raw.current.pressure_msl,
+    windSpeed: raw.current.wind_speed_10m,
+    windDirection: raw.current.wind_direction_10m,
+    windGusts: raw.current.wind_gusts_10m,
+    uvIndex: raw.hourly.uv_index?.[curIdx] ?? null,
+    visibilityMeters: raw.hourly.visibility?.[curIdx] ?? null,
+    precipProbability: raw.hourly.precipitation_probability?.[curIdx] ?? 0,
+  };
+
+  const hourly = [];
+  const endIdx = Math.min(curIdx + 24, raw.hourly.time.length);
+  for (let i = curIdx; i < endIdx; i += 1) {
+    const timeIso = raw.hourly.time[i];
+    const hourPart = typeof timeIso === 'string' && timeIso.length >= 16 ? timeIso.slice(11, 16) : '--:--';
+    hourly.push({
+      timeIso,
+      hourLabel: i === curIdx ? 'Ahora' : hourPart,
+      isNow: i === curIdx,
+      temp: raw.hourly.temperature_2m?.[i],
+      precipProb: raw.hourly.precipitation_probability?.[i] ?? 0,
+      weatherCode: raw.hourly.weather_code?.[i],
+      isDay: raw.hourly.is_day?.[i] ?? 1,
+      windSpeed: raw.hourly.wind_speed_10m?.[i] ?? 0,
+    });
+  }
+
+  const dailyRaw = raw.daily;
+  const daily = (dailyRaw.time || []).map((dateIso, i) => {
+    const meta = formatDayMeta(dateIso, i);
+    return {
+      dateIso,
+      dayLabel: meta.dayLabel,
+      dateLabel: meta.dateLabel,
+      weatherCode: dailyRaw.weather_code?.[i],
+      tempMax: dailyRaw.temperature_2m_max?.[i],
+      tempMin: dailyRaw.temperature_2m_min?.[i],
+      sunriseIso: dailyRaw.sunrise?.[i],
+      sunsetIso: dailyRaw.sunset?.[i],
+      uvMax: dailyRaw.uv_index_max?.[i],
+      precipProbMax: dailyRaw.precipitation_probability_max?.[i] ?? 0,
+      windMax: dailyRaw.wind_speed_10m_max?.[i],
+    };
+  });
+
+  const mins = daily.map((d) => d.tempMin).filter(Number.isFinite);
+  const maxs = daily.map((d) => d.tempMax).filter(Number.isFinite);
+
+  return {
+    current,
+    hourly,
+    daily,
+    weekMin: mins.length ? Math.min(...mins) : 0,
+    weekMax: maxs.length ? Math.max(...maxs) : 30,
+    meta: {
+      timezone: raw.timezone || 'UTC',
+      timezoneAbbreviation: raw.timezone_abbreviation || '',
+      utcOffsetSeconds: raw.utc_offset_seconds ?? 0,
+    },
+  };
+}
+
+/**
+ * Search global cities by name via Open-Meteo Geocoding API.
+ */
+export async function searchCities(query, { signal } = {}) {
+  const trimmed = cleanPlaceName(query);
+  if (trimmed.length < 2) return [];
+
+  const params = new URLSearchParams({
+    name: trimmed,
+    count: '8',
+    language: 'es',
+    format: 'json',
+  });
+
+  const response = await fetch(`${GEOCODE_BASE}?${params.toString()}`, { signal });
+  if (!response.ok) {
+    throw new Error(`Geocoding HTTP ${response.status}`);
+  }
+  const data = await response.json();
+  const list = Array.isArray(data?.results) ? data.results : [];
+
+  const seen = new Set();
+  const normalized = [];
+
+  for (const item of list) {
+    const name = cleanPlaceName(item.name);
+    const region = cleanPlaceName(item.admin1 || '');
+    const country = cleanPlaceName(item.country || '');
+    const countryCode = cleanPlaceName(item.country_code || '');
+    const key = `${name.toLowerCase()}|${region.toLowerCase()}|${countryCode.toLowerCase()}`;
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+
+    normalized.push({
+      name,
+      region,
+      country,
+      countryCode,
+      lat: Number(item.latitude),
+      lon: Number(item.longitude),
+      timezone: item.timezone || '',
+    });
+  }
+
+  return normalized;
+}
+
+/**
+ * Pick the cleanest human city label from BigDataCloud reverse geocode response.
+ */
+export function extractReverseCity(bdcData, lat, lon) {
+  const locality = cleanPlaceName(bdcData?.locality);
+  const rawCity = cleanPlaceName(bdcData?.city);
+  const region = cleanPlaceName(bdcData?.principalSubdivision);
+  const country = cleanPlaceName(bdcData?.countryName);
+  const countryCode = cleanPlaceName(bdcData?.countryCode);
+
+  const cityIsAdmin = /^(departamento|partido|municipio|comuna)\b/i.test(rawCity);
+  const name = locality || (!cityIsAdmin ? rawCity : '') || rawCity || region || formatCoordsLabel(lat, lon);
+
+  return {
+    name,
+    region: region && region !== name ? region : '',
+    country,
+    countryCode,
+    lat: Number(lat),
+    lon: Number(lon),
+    timezone: '',
+  };
+}
+
+export function formatCoordsLabel(lat, lon) {
+  const latAbs = Math.abs(Number(lat)).toFixed(2);
+  const lonAbs = Math.abs(Number(lon)).toFixed(2);
+  const latHem = Number(lat) >= 0 ? 'N' : 'S';
+  const lonHem = Number(lon) >= 0 ? 'E' : 'O';
+  return `${latAbs}° ${latHem}, ${lonAbs}° ${lonHem}`;
+}
+
+/**
+ * Reverse geocode coordinates with BigDataCloud -> Nominatim -> coordinate fallback.
+ */
+export async function reverseGeocode(lat, lon, { signal } = {}) {
+  try {
+    const params = new URLSearchParams({
+      latitude: String(lat),
+      longitude: String(lon),
+      localityLanguage: 'es',
+    });
+    const res = await fetch(`${REVERSE_BDC}?${params.toString()}`, { signal });
+    if (res.ok) {
+      const data = await res.json();
+      const picked = extractReverseCity(data, lat, lon);
+      if (picked.name) return picked;
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+  }
+
+  try {
+    const params = new URLSearchParams({
+      format: 'jsonv2',
+      lat: String(lat),
+      lon: String(lon),
+      'accept-language': 'es',
+    });
+    const res = await fetch(`${REVERSE_NOMINATIM}?${params.toString()}`, { signal });
+    if (res.ok) {
+      const data = await res.json();
+      const addr = data?.address || {};
+      const name = cleanPlaceName(addr.city || addr.town || addr.village || addr.municipality || addr.state);
+      const region = cleanPlaceName(addr.state || '');
+      const country = cleanPlaceName(addr.country || '');
+      const countryCode = cleanPlaceName(addr.country_code || '').toUpperCase();
+      if (name) {
+        return {
+          name,
+          region: region && region !== name ? region : '',
+          country,
+          countryCode,
+          lat: Number(lat),
+          lon: Number(lon),
+          timezone: '',
+        };
+      }
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+  }
+
+  return {
+    name: formatCoordsLabel(lat, lon),
+    region: '',
+    country: '',
+    countryCode: '',
+    lat: Number(lat),
+    lon: Number(lon),
+    timezone: '',
+  };
+}

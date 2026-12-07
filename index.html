@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Moodtime · Estados del Tiempo · BRUSAN</title>
+  <meta name="description" content="Moodtime de BRUSAN: el clima traducido en diez estados atmosféricos con dirección de arte Arena &amp; Silicio. Precisión meteorológica y diseño editorial.">
+  <meta name="author" content="BRUSAN · Desarrollo Visual">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://brusan.ar/moodtime/">
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/branding/moodtime_favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="./assets/icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#121110" id="meta-theme-color">
+  <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Moodtime">
+
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://brusan.ar/moodtime/">
+  <meta property="og:title" content="Moodtime · Estados del Tiempo · BRUSAN">
+  <meta property="og:description" content="Clima en tiempo real con dirección de arte Arena &amp; Silicio. Detección de ubicación o selección manual de cualquier ciudad.">
+  <meta property="og:image" content="https://brusan.ar/assets/og/moodtime.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="es_AR">
+  <meta property="og:site_name" content="BRUSAN">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Moodtime · Estados del Tiempo · BRUSAN">
+  <meta name="twitter:description" content="Clima en tiempo real con dirección de arte Arena &amp; Silicio.">
+  <meta name="twitter:image" content="https://brusan.ar/assets/og/moodtime.jpg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+  <link rel="dns-prefetch" href="https://api.bigdatacloud.net">
+  <link rel="preload" href="./assets/textures/paper-tooth.png" as="image">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link visually-hidden" href="#stage-heading">Saltar al contenido principal</a>
+
+  <header class="site-topbar">
+    <div class="container topbar-inner">
+      <div class="topbar-brand">
+        <a class="topbar-home-link" href="https://brusan.ar/#webapps" aria-label="Volver a BRUSAN Webapps">
+          <img src="./assets/branding/brusan_logo_blanco.svg" alt="BRUSAN" width="106" height="18">
+        </a>
+        <span class="topbar-sep" aria-hidden="true"></span>
+        <span class="topbar-eyebrow">
+          <span class="topbar-dot" aria-hidden="true"></span>
+          <span>MOODTIME · ESTADOS DEL TIEMPO</span>
+        </span>
+      </div>
+      <div class="topbar-meta">
+        <a class="topbar-spec-link" href="https://brusan.ar/marca" target="_blank" rel="noopener">Arena &amp; Silicio v1.2</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-stage" class="mood-shell">
+    <div class="container mood-grid">
+      <!-- Left / Mobile Hero: Atmospheric Stage Poster -->
+      <div class="poster-column">
+        <article
+          id="mood-poster"
+          class="mood-poster"
+          data-stage="loading"
+          data-loading="true"
+          data-ink="light"
+          data-layout="centered"
+          aria-busy="true"
+          aria-labelledby="stage-heading"
+        >
+          <!-- Dual-layer Full-Container Stage Backgrounds & Atmospheric Motion Canvas -->
+          <div class="poster-stage-layers" aria-hidden="true">
+            <div class="poster-stage-layer poster-stage-layer--prev" id="poster-bg-prev" data-stage="loading"></div>
+            <div class="poster-stage-layer poster-stage-layer--curr" id="poster-bg-curr" data-stage="loading"></div>
+          </div>
+          <div class="poster-grain" aria-hidden="true"></div>
+
+          <!-- Neutral Carbón Loading / Splash State -->
+          <div class="poster-loader" id="poster-loader" data-state="loading">
+            <div class="poster-loader-brand">
+              <span class="moodtime-isotype poster-loader-isotype" aria-hidden="true"></span>
+              <span class="poster-loader-wordmark">MOODTIME</span>
+            </div>
+            <progress
+              class="loading-spinner"
+              id="poster-loader-spinner"
+              aria-label="Cargando estado del tiempo"
+            ></progress>
+            <p class="poster-loader-msg" id="poster-loader-msg" aria-live="polite">Consultando el tiempo…</p>
+            <div class="poster-loader-actions">
+              <button type="button" class="poster-city-pill" id="loader-retry-btn" hidden>
+                <span>Reintentar</span>
+              </button>
+              <button type="button" class="poster-city-pill" id="loader-city-trigger">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/>
+                  <circle cx="12" cy="11" r="2"/>
+                </svg>
+                <span>Elegir ciudad</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="poster-top">
+            <div class="poster-top-left">
+              <button
+                type="button"
+                class="poster-city-pill"
+                id="poster-city-trigger"
+                aria-label="Cambiar ciudad"
+              >
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/>
+                  <circle cx="12" cy="11" r="2"/>
+                </svg>
+                <span id="poster-city-name">Ubicación</span>
+                <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="poster-gps-btn"
+                id="poster-gps-trigger"
+                aria-label="Usar mi ubicación actual"
+              >
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3"/>
+                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+                </svg>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              class="poster-brand-mark"
+              id="moodtime-mark-btn"
+              aria-label="Moodtime, volver al clima en vivo"
+            >
+              <span class="moodtime-isotype" aria-hidden="true"></span>
+              <span>MOODTIME</span>
+            </button>
+          </div>
+
+          <div class="poster-emblem-stage" id="poster-emblem-stage" aria-hidden="true">
+            <div class="poster-emblem-slot poster-emblem-slot--prev" id="poster-emblem-prev"></div>
+            <div class="poster-emblem-slot poster-emblem-slot--curr" id="poster-emblem"></div>
+          </div>
+
+          <div class="poster-stage-block">
+            <h1 id="stage-heading" class="poster-stage-title" tabindex="-1">
+              <span class="stage-index" id="stage-index"></span>
+              <span class="stage-line" id="stage-line-1"></span>
+              <span class="stage-line" id="stage-line-2"></span>
+            </h1>
+
+            <div class="poster-meta-row">
+              <button
+                type="button"
+                class="poster-hex-btn"
+                id="poster-hex-btn"
+                aria-label="Copiar código hexadecimal de la etapa"
+              >
+                <span id="stage-hex"></span>
+              </button>
+              <span class="poster-contrast-badge" id="stage-contrast">
+                <span class="contrast-dot" aria-hidden="true"></span>
+                <span id="stage-contrast-text"></span>
+              </span>
+            </div>
+          </div>
+
+          <div class="poster-readout" id="poster-readout">
+            <div class="poster-temp-block">
+              <span class="poster-temp" id="poster-temp"></span>
+              <p class="poster-condition" id="poster-condition"></p>
+            </div>
+            <dl class="poster-metrics" id="poster-metrics">
+              <div class="poster-metric-item">
+                <dt id="metric-1-label"></dt>
+                <dd id="metric-1-value"></dd>
+              </div>
+              <div class="poster-metric-item">
+                <dt id="metric-2-label"></dt>
+                <dd id="metric-2-value"></dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="poster-bottom-bar">
+            <a href="#pronostico-completo" class="poster-scroll-cue" id="poster-scroll-cue">
+              <span>Pronóstico completo</span>
+              <svg class="ui-icon ui-icon--sm poster-scroll-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"/>
+              </svg>
+            </a>
+            <button
+              type="button"
+              class="poster-install-btn"
+              id="poster-install-btn"
+              hidden
+              aria-label="Instalar Moodtime en tu dispositivo"
+            >
+              <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <path d="M12 3v12"/>
+                <path d="m7 10 5 5 5-5"/>
+                <path d="M4 19h16"/>
+              </svg>
+              <span>Instalar</span>
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <!-- Right / Below Fold: Editorial Weather Workspace -->
+      <div class="workspace-column" id="pronostico-completo">
+        <section class="utility-bar scroll-reveal" aria-label="Ubicación y controles">
+          <div class="utility-location">
+            <button
+              type="button"
+              class="glass-pill location-trigger-btn"
+              id="desktop-city-trigger"
+              aria-label="Elegir ciudad manualmente"
+            >
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/>
+                <circle cx="12" cy="11" r="2"/>
+              </svg>
+              <span class="location-trigger-text">
+                <strong id="workspace-city-name">Ubicación</strong>
+                <span id="workspace-city-sub">Consultando…</span>
+              </span>
+              <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="utility-actions">
+            <button
+              type="button"
+              class="glass-pill glass-pill--secondary"
+              id="desktop-gps-trigger"
+              aria-label="Detectar mi ubicación con GPS"
+            >
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+              </svg>
+              <span>Mi ubicación</span>
+            </button>
+
+            <button
+              type="button"
+              class="glass-pill glass-pill--install"
+              id="install-app-btn"
+              hidden
+              aria-label="Instalar Moodtime como aplicación"
+            >
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <path d="M12 3v12"/>
+                <path d="m7 10 5 5 5-5"/>
+                <path d="M4 19h16"/>
+              </svg>
+              <span>Instalar app</span>
+            </button>
+
+            <button
+              type="button"
+              class="glass-pill unit-toggle-btn"
+              id="unit-toggle-btn"
+              aria-label="Cambiar unidad de temperatura"
+            >
+              <span id="unit-toggle-label">°C</span>
+            </button>
+
+            <button
+              type="button"
+              class="circle-icon-btn"
+              id="refresh-btn"
+              aria-label="Actualizar pronóstico"
+            >
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                <path d="M21 3v6h-6"/>
+              </svg>
+            </button>
+          </div>
+        </section>
+
+        <!-- Non-blocking status / fallback / offline banner -->
+        <div class="status-banner" id="status-banner" hidden>
+          <p class="status-banner-msg" id="status-banner-msg"></p>
+          <div class="status-banner-actions" id="status-banner-actions"></div>
+        </div>
+
+        <!-- Editorial Brief -->
+        <section class="brief-section scroll-reveal" aria-label="Resumen actual">
+          <div class="brief-meta-row">
+            <span class="section-eyebrow">
+              <span class="eyebrow-dot" aria-hidden="true"></span>
+              <span id="brief-stage-tag">MOODTIME · EN VIVO</span>
+            </span>
+            <span class="brief-updated" id="brief-updated">—</span>
+          </div>
+          <p class="brief-copy" id="editorial-brief">
+            Consultando condiciones actuales y proyección atmosférica…
+          </p>
+        </section>
+
+        <!-- Daily Quote (shared database /assets/data/daily-quotes.json) -->
+        <aside class="daily-quote-section scroll-reveal" aria-labelledby="moodtime-quote-label">
+          <div class="daily-quote-head">
+            <span class="section-eyebrow">
+              <span class="eyebrow-dot" aria-hidden="true"></span>
+              <span id="moodtime-quote-label">FRASE DEL DÍA</span>
+            </span>
+          </div>
+          <blockquote class="moodtime-quote-text" id="moodtime-quote-text">“Hacer pie con lo propio antes de salir a mirar afuera.”</blockquote>
+          <cite class="moodtime-quote-author" id="moodtime-quote-author">— BRUSAN · MANIFIESTO</cite>
+        </aside>
+
+        <!-- Stage Explorer Bar (Live + 01..10 Preview) -->
+        <section class="stages-switcher scroll-reveal" aria-label="Explorador de etapas climáticas">
+          <div class="stages-switcher-head">
+            <span class="stages-switcher-label">ESTADOS CLIMÁTICOS</span>
+            <div class="stages-switcher-meta">
+              <span class="stages-switcher-hint" id="stages-switcher-hint">Sincronizado al clima real</span>
+              <button
+                type="button"
+                class="motion-toggle-btn"
+                id="motion-toggle-btn"
+                aria-label="Pausar animaciones de la placa"
+              >
+                <span class="motion-toggle-dot" aria-hidden="true"></span>
+                <span id="motion-toggle-label">Pausar</span>
+              </button>
+            </div>
+          </div>
+          <div class="stages-pill-row" id="stage-switcher-row" role="group" aria-label="Seleccionar estado climático">
+            <button type="button" class="stage-chip is-active" data-stage-pick="live" aria-pressed="true">En vivo</button>
+            <button type="button" class="stage-chip" data-stage-pick="amanecer" aria-pressed="false">01 Amanecer</button>
+            <button type="button" class="stage-chip" data-stage-pick="despejado" aria-pressed="false">02 Despejado</button>
+            <button type="button" class="stage-chip" data-stage-pick="parcial" aria-pressed="false">03 Parcial</button>
+            <button type="button" class="stage-chip" data-stage-pick="cubierto" aria-pressed="false">04 Cubierto</button>
+            <button type="button" class="stage-chip" data-stage-pick="niebla" aria-pressed="false">05 Niebla</button>
+            <button type="button" class="stage-chip" data-stage-pick="lluvia" aria-pressed="false">06 Lluvia</button>
+            <button type="button" class="stage-chip" data-stage-pick="tormenta" aria-pressed="false">07 Tormenta</button>
+            <button type="button" class="stage-chip" data-stage-pick="nieve" aria-pressed="false">08 Nevada</button>
+            <button type="button" class="stage-chip" data-stage-pick="viento" aria-pressed="false">09 Viento</button>
+            <button type="button" class="stage-chip" data-stage-pick="noche" aria-pressed="false">10 Noche</button>
+          </div>
+        </section>
+
+        <!-- 24-Hour Timeline -->
+        <section class="weather-section" aria-labelledby="hourly-heading">
+          <div class="section-head scroll-reveal">
+            <h2 class="section-title" id="hourly-heading">próximas <strong>horas</strong></h2>
+            <span class="section-meta" id="hourly-meta">Próximas 24h</span>
+          </div>
+          <ol class="hourly-strip scroll-reveal" id="hourly-list"></ol>
+        </section>
+
+        <!-- 7-Day Editorial Forecast -->
+        <section class="weather-section" aria-labelledby="daily-heading">
+          <div class="section-head scroll-reveal">
+            <h2 class="section-title" id="daily-heading">próximos <strong>7 días</strong></h2>
+            <span class="section-meta">Mín / Máx</span>
+          </div>
+          <ol class="daily-list" id="daily-list"></ol>
+        </section>
+
+        <!-- Complete Atmosphere Grid -->
+        <section class="weather-section" aria-labelledby="atmosphere-heading">
+          <div class="section-head scroll-reveal">
+            <h2 class="section-title" id="atmosphere-heading">atmósfera <strong>completa</strong></h2>
+            <span class="section-meta" id="atmosphere-coords">—</span>
+          </div>
+          <div class="atmosphere-grid" id="atmosphere-grid">
+            <article class="atmo-cell scroll-reveal">
+              <span class="atmo-label">SENSACIÓN TÉRMICA</span>
+              <strong class="atmo-value" id="atmo-feels">--°</strong>
+              <span class="atmo-detail" id="atmo-feels-detail">—</span>
+            </article>
+            <article class="atmo-cell scroll-reveal">
+              <span class="atmo-label">VIENTO Y RÁFAGAS</span>
+              <strong class="atmo-value" id="atmo-wind">-- km/h</strong>
+              <span class="atmo-detail" id="atmo-wind-detail">—</span>
+            </article>
+            <article class="atmo-cell scroll-reveal">
+              <span class="atmo-label">HUMEDAD Y NUBES</span>
+              <strong class="atmo-value" id="atmo-humidity">--%</strong>
+              <span class="atmo-detail" id="atmo-humidity-detail">—</span>
+            </article>
+            <article class="atmo-cell scroll-reveal">
+              <span class="atmo-label">ÍNDICE UV</span>
+              <strong class="atmo-value" id="atmo-uv">—</strong>
+              <span class="atmo-detail" id="atmo-uv-detail">—</span>
+            </article>
+            <article class="atmo-cell scroll-reveal">
+              <span class="atmo-label">VISIBILIDAD</span>
+              <strong class="atmo-value" id="atmo-visibility">—</strong>
+              <span class="atmo-detail" id="atmo-visibility-detail">—</span>
+            </article>
+            <article class="atmo-cell scroll-reveal">
+              <span class="atmo-label">CICLO SOLAR Y PRESIÓN</span>
+              <strong class="atmo-value" id="atmo-sun">--:-- / --:--</strong>
+              <span class="atmo-detail" id="atmo-pressure-detail">—</span>
+            </article>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer scroll-reveal">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <a href="https://brusan.ar/" aria-label="BRUSAN">
+          <img src="./assets/branding/brusan_logo_blanco.svg" alt="BRUSAN" width="96" height="16">
+        </a>
+        <span class="footer-tagline">- desarrollo visual</span>
+      </div>
+      <div class="footer-links">
+        <span>Moodtime · Datos Open-Meteo</span>
+        <span aria-hidden="true">·</span>
+        <a href="https://brusan.ar/marca" target="_blank" rel="noopener">Identidad Arena &amp; Silicio</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Native Modal City Picker -->
+  <dialog id="city-dialog" class="city-dialog" closedby="any" aria-labelledby="city-dialog-title">
+    <div class="city-dialog-frame">
+      <div class="city-dialog-head">
+        <h1 class="city-dialog-title" id="city-dialog-title">elegí tu <strong>ciudad</strong></h1>
+        <button
+          type="button"
+          class="circle-icon-btn"
+          id="city-dialog-close"
+          aria-label="Cerrar selector de ciudad"
+        >
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="city-dialog-gps-row">
+        <button type="button" class="glass-pill glass-pill--secondary city-gps-btn" id="dialog-gps-btn">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+          </svg>
+          <span>Usar mi ubicación actual</span>
+        </button>
+        <p class="city-dialog-gps-note" id="dialog-gps-note" aria-live="polite"></p>
+      </div>
+
+      <search class="city-search-box">
+        <label class="city-search-label" for="city-search-input">BUSCAR CIUDAD O LOCALIDAD</label>
+        <div class="city-search-field">
+          <input
+            id="city-search-input"
+            class="city-search-input"
+            type="search"
+            autocomplete="address-level2"
+            placeholder="Ej. Gualeguaychú, Buenos Aires, Bariloche, Madrid…"
+            autofocus
+          >
+          <span class="city-search-spinner" id="city-search-status" aria-live="polite"></span>
+        </div>
+      </search>
+
+      <div class="city-dialog-scroll">
+        <div id="city-results-wrap" hidden>
+          <h2 class="city-group-title">RESULTADOS DE BÚSQUEDA</h2>
+          <ul class="city-list" id="city-results-list"></ul>
+        </div>
+
+        <div id="city-recents-wrap" hidden>
+          <h2 class="city-group-title">RECIENTES</h2>
+          <ul class="city-list" id="city-recents-list"></ul>
+        </div>
+
+        <div id="city-quick-wrap">
+          <h2 class="city-group-title">CIUDADES DE REFERENCIA</h2>
+          <ul class="city-list" id="city-quick-list"></ul>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Centralized Live Regions (outside inert/modal subtrees) -->
+  <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  <div id="sr-alert" class="visually-hidden" role="alert"></div>
+</body>
+</html>
