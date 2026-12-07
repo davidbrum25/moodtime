@@ -13,3 +13,9 @@
 /sw.js
   Content-Type: text/javascript; charset=utf-8
   Cache-Control: no-cache, must-revalidate
+
+/styles.css
+  Cache-Control: public, max-age=0, must-revalidate
+
+/js/*
+  Cache-Control: public, max-age=0, must-revalidate

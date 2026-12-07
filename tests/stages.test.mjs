@@ -222,7 +222,7 @@ test('PWA manifest, icons, service worker, and headers satisfy Android Chrome in
   const sw = fs.readFileSync(path.join(REPO_ROOT, 'sw.js'), 'utf8');
   assert.match(sw, /addEventListener\(\s*['"]fetch['"]/, 'sw.js must register a fetch listener for WebAPK');
   assert.match(sw, /paper-tooth\.png/, 'sw.js must precache paper-tooth.png');
-  assert.match(sw, /moodtime-shell-v7/, 'sw.js must be bumped to moodtime-shell-v7');
+  assert.match(sw, /moodtime-shell-v8/, 'sw.js must be bumped to moodtime-shell-v8');
 
   const texPath = path.join(REPO_ROOT, 'assets/textures/paper-tooth.png');
   assert.ok(fs.existsSync(texPath), 'paper-tooth.png missing on disk');
@@ -231,6 +231,8 @@ test('PWA manifest, icons, service worker, and headers satisfy Android Chrome in
   const headers = fs.readFileSync(HEADERS_PATH, 'utf8');
   assert.match(headers, /\/manifest\.webmanifest[\s\S]*application\/manifest\+json/);
   assert.match(headers, /\/sw\.js[\s\S]*no-cache/);
+  assert.match(headers, /\/styles\.css[\s\S]*max-age=0,\s*must-revalidate/);
+  assert.match(headers, /\/js\/\*[\s\S]*max-age=0,\s*must-revalidate/);
   assert.match(headers, /Permissions-Policy:[\s\S]*geolocation=\(self\)/);
   assert.match(headers, /X-Robots-Tag:\s*noindex,\s*nofollow/);
 });
@@ -299,8 +301,8 @@ test('HTML uses neutral loading splash, preconnect hint, and CSS hides stage swi
   assert.match(html, /<link rel="preconnect" href="https:\/\/api\.open-meteo\.com" crossorigin>/, 'HTML must preconnect Open-Meteo');
   assert.match(html, /<link rel="canonical" href="https:\/\/brusan\.ar\/moodtime\/">/, 'HTML must declare canonical brusan.ar/moodtime/');
   assert.match(html, /<meta property="og:image" content="https:\/\/brusan\.ar\/assets\/og\/moodtime\.jpg">/, 'HTML must declare og:image');
-  assert.match(html, /href="\.\/styles\.css"/, 'HTML must use relative ./styles.css');
-  assert.match(html, /src="\.\/js\/app\.js"/, 'HTML must use relative ./js/app.js');
+  assert.match(html, /href="\.\/styles\.css\?v=8"/, 'HTML must use versioned relative ./styles.css?v=8');
+  assert.match(html, /src="\.\/js\/app\.js\?v=8"/, 'HTML must use versioned relative ./js/app.js?v=8');
   assert.match(html, /id="moodtime-quote-text"/, 'HTML must keep daily quote block');
 
   const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
@@ -524,3 +526,27 @@ test('HTML and CSS implement multi-day carousel track and below-card day navigat
   assert.match(css, /\.daily-row\.is-selected\s*\{/);
 });
 
+test('HTML, ESM imports, and Service Worker shell assets share a single locked cache version', () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+  const swJs = fs.readFileSync(path.join(REPO_ROOT, 'sw.js'), 'utf8');
+
+  const swMatch = swJs.match(/CACHE_NAME\s*=\s*'moodtime-shell-v(\d+)'/);
+  assert.ok(swMatch, 'sw.js must define CACHE_NAME = moodtime-shell-v<N>');
+  const v = swMatch[1];
+
+  assert.match(html, new RegExp(`href="\\./styles\\.css\\?v=${v}"`), `index.html must reference ./styles.css?v=${v}`);
+  assert.match(html, new RegExp(`src="\\./js/app\\.js\\?v=${v}"`), `index.html must reference ./js/app.js?v=${v}`);
+
+  for (const mod of ['stages.js', 'weather-api.js', 'location.js']) {
+    assert.match(appJs, new RegExp(`from '\\./${mod}\\?v=${v}'`), `js/app.js must import ./${mod}?v=${v}`);
+  }
+  assert.match(appJs, /updateViaCache:\s*'none'/, 'registerServiceWorker must set updateViaCache: none');
+
+  for (const shellAsset of ['./styles.css', './js/app.js', './js/stages.js', './js/location.js', './js/weather-api.js']) {
+    assert.ok(
+      swJs.includes(`'${shellAsset}?v=${v}'`),
+      `sw.js SHELL_PATHS must precache ${shellAsset}?v=${v}`,
+    );
+  }
+});

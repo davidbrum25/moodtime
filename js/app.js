@@ -14,13 +14,13 @@ import {
   formatVisibility,
   formatUvLevel,
   formatClockTime,
-} from './stages.js';
+} from './stages.js?v=8';
 
 import {
   fetchWeather,
   searchCities,
   reverseGeocode,
-} from './weather-api.js';
+} from './weather-api.js?v=8';
 
 import {
   DEFAULT_CITY,
@@ -37,7 +37,7 @@ import {
   saveUnit,
   formatLocationSubtitle,
   requestBrowserPosition,
-} from './location.js';
+} from './location.js?v=8';
 
 const state = {
   location: null,
@@ -2085,7 +2085,7 @@ function registerServiceWorker() {
   const scopeUrl = new URL('../', import.meta.url);
   window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register(swUrl.href, { scope: scopeUrl.pathname })
+      .register(swUrl.href, { scope: scopeUrl.pathname, updateViaCache: 'none' })
       .catch((err) => {
         console.warn('No se pudo registrar el Service Worker de Moodtime:', err);
       });
