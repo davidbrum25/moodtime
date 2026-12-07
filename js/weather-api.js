@@ -8,7 +8,9 @@ const REVERSE_BDC = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
 const REVERSE_NOMINATIM = 'https://nominatim.openstreetmap.org/reverse';
 
 const DAY_NAMES_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const FULL_DAY_NAMES_ES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const MONTH_NAMES_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const FOG_WMO_CODES = new Set([45, 48]);
 
 /**
  * Remove invisible Unicode bidi markers (e.g. \u200e from BigDataCloud) and trim.
@@ -32,16 +34,18 @@ export function findCurrentHourIndex(hourlyTimes, currentTimeIso) {
 }
 
 function formatDayMeta(dateIso, index) {
-  if (index === 0) return { dayLabel: 'Hoy', dateLabel: formatShortDate(dateIso) };
-  if (index === 1) return { dayLabel: 'Mañana', dateLabel: formatShortDate(dateIso) };
+  const dateLabel = formatShortDate(dateIso);
+  if (index === 0) return { dayLabel: 'Hoy', fullDayLabel: 'Hoy', dateLabel };
+  if (index === 1) return { dayLabel: 'Mañana', fullDayLabel: 'Mañana', dateLabel };
   const parts = typeof dateIso === 'string' ? dateIso.split('-').map(Number) : [];
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
-    return { dayLabel: '—', dateLabel: '' };
+    return { dayLabel: '—', fullDayLabel: '—', dateLabel: '' };
   }
   const utcDay = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay();
   return {
     dayLabel: DAY_NAMES_ES[utcDay] || '—',
-    dateLabel: `${parts[2]} ${MONTH_NAMES_ES[parts[1] - 1] || ''}`.trim(),
+    fullDayLabel: FULL_DAY_NAMES_ES[utcDay] || '—',
+    dateLabel,
   };
 }
 
@@ -49,6 +53,151 @@ function formatShortDate(dateIso) {
   const parts = typeof dateIso === 'string' ? dateIso.split('-').map(Number) : [];
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return '';
   return `${parts[2]} ${MONTH_NAMES_ES[parts[1] - 1] || ''}`.trim();
+}
+
+function meanFinite(values) {
+  const finite = values.map(Number).filter(Number.isFinite);
+  if (finite.length === 0) return null;
+  return finite.reduce((sum, val) => sum + val, 0) / finite.length;
+}
+
+/**
+ * Normalize an Open-Meteo forecast payload into Moodtime's 7-day + hourly + current structure.
+ */
+export function normalizeWeatherPayload(raw) {
+  if (!raw?.current || !raw?.hourly || !raw?.daily) {
+    throw new Error('Respuesta meteorológica incompleta');
+  }
+
+  const hourlyTimes = Array.isArray(raw.hourly.time) ? raw.hourly.time : [];
+  const curIdx = findCurrentHourIndex(hourlyTimes, raw.current.time);
+
+  const current = {
+    timeIso: raw.current.time,
+    temp: raw.current.temperature_2m,
+    feelsLike: raw.current.apparent_temperature,
+    humidity: raw.current.relative_humidity_2m,
+    isDay: raw.current.is_day,
+    precipitation: raw.current.precipitation,
+    weatherCode: raw.current.weather_code,
+    cloudCover: raw.current.cloud_cover,
+    pressure: raw.current.pressure_msl,
+    windSpeed: raw.current.wind_speed_10m,
+    windDirection: raw.current.wind_direction_10m,
+    windGusts: raw.current.wind_gusts_10m,
+    uvIndex: raw.hourly.uv_index?.[curIdx] ?? null,
+    visibilityMeters: raw.hourly.visibility?.[curIdx] ?? null,
+    precipProbability: raw.hourly.precipitation_probability?.[curIdx] ?? 0,
+  };
+
+  const hourly = [];
+  const endIdx = Math.min(curIdx + 24, hourlyTimes.length);
+  for (let i = curIdx; i < endIdx; i += 1) {
+    const timeIso = hourlyTimes[i];
+    const hourPart = typeof timeIso === 'string' && timeIso.length >= 16 ? timeIso.slice(11, 16) : '--:--';
+    hourly.push({
+      timeIso,
+      hourLabel: i === curIdx ? 'Ahora' : hourPart,
+      isNow: i === curIdx,
+      temp: raw.hourly.temperature_2m?.[i],
+      precipProb: raw.hourly.precipitation_probability?.[i] ?? 0,
+      weatherCode: raw.hourly.weather_code?.[i],
+      isDay: raw.hourly.is_day?.[i] ?? 1,
+      windSpeed: raw.hourly.wind_speed_10m?.[i] ?? 0,
+    });
+  }
+
+  // Group all hourly indices by YYYY-MM-DD so each forecast day has its full 24h breakdown and aggregates.
+  const hourlyIndicesByDate = new Map();
+  for (let h = 0; h < hourlyTimes.length; h += 1) {
+    const timeIso = hourlyTimes[h];
+    if (typeof timeIso !== 'string' || timeIso.length < 10) continue;
+    const dateKey = timeIso.slice(0, 10);
+    let bucket = hourlyIndicesByDate.get(dateKey);
+    if (!bucket) {
+      bucket = [];
+      hourlyIndicesByDate.set(dateKey, bucket);
+    }
+    bucket.push(h);
+  }
+
+  const dailyRaw = raw.daily;
+  const daily = (dailyRaw.time || []).map((dateIso, i) => {
+    const meta = formatDayMeta(dateIso, i);
+    const dayIndices = hourlyIndicesByDate.get(dateIso) || [];
+    const weatherCode = dailyRaw.weather_code?.[i];
+
+    const humidityRaw = meanFinite(dayIndices.map((idx) => raw.hourly.relative_humidity_2m?.[idx]));
+    const cloudsRaw = meanFinite(dayIndices.map((idx) => raw.hourly.cloud_cover?.[idx]));
+    const pressureRaw = meanFinite(dayIndices.map((idx) => raw.hourly.pressure_msl?.[idx]));
+    const visValues = dayIndices
+      .map((idx) => Number(raw.hourly.visibility?.[idx]))
+      .filter(Number.isFinite);
+
+    let visibilityMeters = null;
+    if (visValues.length > 0) {
+      visibilityMeters = FOG_WMO_CODES.has(Number(weatherCode))
+        ? Math.min(...visValues)
+        : meanFinite(visValues);
+    }
+
+    const dayHourly = dayIndices.slice(0, 24).map((idx) => {
+      const timeIso = hourlyTimes[idx];
+      const hourPart = typeof timeIso === 'string' && timeIso.length >= 16 ? timeIso.slice(11, 16) : '--:--';
+      const isNow = i === 0 && idx === curIdx;
+      return {
+        timeIso,
+        hourLabel: isNow ? 'Ahora' : hourPart,
+        isNow,
+        temp: raw.hourly.temperature_2m?.[idx],
+        precipProb: raw.hourly.precipitation_probability?.[idx] ?? 0,
+        weatherCode: raw.hourly.weather_code?.[idx],
+        isDay: raw.hourly.is_day?.[idx] ?? 1,
+        windSpeed: raw.hourly.wind_speed_10m?.[idx] ?? 0,
+      };
+    });
+
+    return {
+      dateIso,
+      dayLabel: meta.dayLabel,
+      fullDayLabel: meta.fullDayLabel,
+      dateLabel: meta.dateLabel,
+      weatherCode,
+      tempMax: dailyRaw.temperature_2m_max?.[i],
+      tempMin: dailyRaw.temperature_2m_min?.[i],
+      feelsLikeMax: dailyRaw.apparent_temperature_max?.[i] ?? null,
+      feelsLikeMin: dailyRaw.apparent_temperature_min?.[i] ?? null,
+      sunriseIso: dailyRaw.sunrise?.[i],
+      sunsetIso: dailyRaw.sunset?.[i],
+      uvMax: dailyRaw.uv_index_max?.[i],
+      precipProbMax: dailyRaw.precipitation_probability_max?.[i] ?? 0,
+      precipSum: dailyRaw.precipitation_sum?.[i] ?? 0,
+      windMax: dailyRaw.wind_speed_10m_max?.[i],
+      windGustsMax: dailyRaw.wind_gusts_10m_max?.[i] ?? null,
+      windDirection: dailyRaw.wind_direction_10m_dominant?.[i] ?? null,
+      humidityAvg: humidityRaw !== null ? Math.round(humidityRaw) : null,
+      cloudCoverAvg: cloudsRaw !== null ? Math.round(cloudsRaw) : null,
+      pressureAvg: pressureRaw !== null ? Math.round(pressureRaw) : null,
+      visibilityMeters,
+      hourly: dayHourly,
+    };
+  });
+
+  const mins = daily.map((d) => d.tempMin).filter(Number.isFinite);
+  const maxs = daily.map((d) => d.tempMax).filter(Number.isFinite);
+
+  return {
+    current,
+    hourly,
+    daily,
+    weekMin: mins.length ? Math.min(...mins) : 0,
+    weekMax: maxs.length ? Math.max(...maxs) : 30,
+    meta: {
+      timezone: raw.timezone || 'UTC',
+      timezoneAbbreviation: raw.timezone_abbreviation || '',
+      utcOffsetSeconds: raw.utc_offset_seconds ?? 0,
+    },
+  };
 }
 
 /**
@@ -73,22 +222,33 @@ export async function fetchWeather(lat, lon, { signal } = {}) {
     ].join(','),
     hourly: [
       'temperature_2m',
+      'apparent_temperature',
+      'relative_humidity_2m',
       'precipitation_probability',
       'weather_code',
       'is_day',
+      'cloud_cover',
+      'pressure_msl',
       'visibility',
       'uv_index',
       'wind_speed_10m',
+      'wind_gusts_10m',
+      'wind_direction_10m',
     ].join(','),
     daily: [
       'weather_code',
       'temperature_2m_max',
       'temperature_2m_min',
+      'apparent_temperature_max',
+      'apparent_temperature_min',
       'sunrise',
       'sunset',
       'uv_index_max',
       'precipitation_probability_max',
+      'precipitation_sum',
       'wind_speed_10m_max',
+      'wind_gusts_10m_max',
+      'wind_direction_10m_dominant',
     ].join(','),
     timezone: 'auto',
     forecast_days: '7',
@@ -99,80 +259,7 @@ export async function fetchWeather(lat, lon, { signal } = {}) {
     throw new Error(`Open-Meteo HTTP ${response.status}`);
   }
   const raw = await response.json();
-  if (!raw?.current || !raw?.hourly || !raw?.daily) {
-    throw new Error('Respuesta meteorológica incompleta');
-  }
-
-  const curIdx = findCurrentHourIndex(raw.hourly.time, raw.current.time);
-
-  const current = {
-    timeIso: raw.current.time,
-    temp: raw.current.temperature_2m,
-    feelsLike: raw.current.apparent_temperature,
-    humidity: raw.current.relative_humidity_2m,
-    isDay: raw.current.is_day,
-    precipitation: raw.current.precipitation,
-    weatherCode: raw.current.weather_code,
-    cloudCover: raw.current.cloud_cover,
-    pressure: raw.current.pressure_msl,
-    windSpeed: raw.current.wind_speed_10m,
-    windDirection: raw.current.wind_direction_10m,
-    windGusts: raw.current.wind_gusts_10m,
-    uvIndex: raw.hourly.uv_index?.[curIdx] ?? null,
-    visibilityMeters: raw.hourly.visibility?.[curIdx] ?? null,
-    precipProbability: raw.hourly.precipitation_probability?.[curIdx] ?? 0,
-  };
-
-  const hourly = [];
-  const endIdx = Math.min(curIdx + 24, raw.hourly.time.length);
-  for (let i = curIdx; i < endIdx; i += 1) {
-    const timeIso = raw.hourly.time[i];
-    const hourPart = typeof timeIso === 'string' && timeIso.length >= 16 ? timeIso.slice(11, 16) : '--:--';
-    hourly.push({
-      timeIso,
-      hourLabel: i === curIdx ? 'Ahora' : hourPart,
-      isNow: i === curIdx,
-      temp: raw.hourly.temperature_2m?.[i],
-      precipProb: raw.hourly.precipitation_probability?.[i] ?? 0,
-      weatherCode: raw.hourly.weather_code?.[i],
-      isDay: raw.hourly.is_day?.[i] ?? 1,
-      windSpeed: raw.hourly.wind_speed_10m?.[i] ?? 0,
-    });
-  }
-
-  const dailyRaw = raw.daily;
-  const daily = (dailyRaw.time || []).map((dateIso, i) => {
-    const meta = formatDayMeta(dateIso, i);
-    return {
-      dateIso,
-      dayLabel: meta.dayLabel,
-      dateLabel: meta.dateLabel,
-      weatherCode: dailyRaw.weather_code?.[i],
-      tempMax: dailyRaw.temperature_2m_max?.[i],
-      tempMin: dailyRaw.temperature_2m_min?.[i],
-      sunriseIso: dailyRaw.sunrise?.[i],
-      sunsetIso: dailyRaw.sunset?.[i],
-      uvMax: dailyRaw.uv_index_max?.[i],
-      precipProbMax: dailyRaw.precipitation_probability_max?.[i] ?? 0,
-      windMax: dailyRaw.wind_speed_10m_max?.[i],
-    };
-  });
-
-  const mins = daily.map((d) => d.tempMin).filter(Number.isFinite);
-  const maxs = daily.map((d) => d.tempMax).filter(Number.isFinite);
-
-  return {
-    current,
-    hourly,
-    daily,
-    weekMin: mins.length ? Math.min(...mins) : 0,
-    weekMax: maxs.length ? Math.max(...maxs) : 30,
-    meta: {
-      timezone: raw.timezone || 'UTC',
-      timezoneAbbreviation: raw.timezone_abbreviation || '',
-      utcOffsetSeconds: raw.utc_offset_seconds ?? 0,
-    },
-  };
+  return normalizeWeatherPayload(raw);
 }
 
 /**

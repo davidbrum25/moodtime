@@ -376,8 +376,22 @@
 }
 
 @layer stages {
+  /* Multi-Day Carousel Wrapper (Poster card + below-card nav bar) */
+  .poster-carousel {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  @media (min-width: 960px) {
+    .poster-carousel {
+      gap: 0.75rem;
+    }
+  }
+
   /* Atmospheric Poster Card (Mobile hero + Desktop sticky artifact) */
-  .mood-poster {
+  .mood-poster,
+  .poster-slide {
     --poster-ink: #F4F1EA;
     --poster-ink-muted: rgba(244, 241, 234, 0.72);
     --poster-ink-dim: rgba(244, 241, 234, 0.56);
@@ -405,16 +419,15 @@
       0 9px 16px -3px rgba(6, 5, 4, 0.68),
       inset 0 1px 0 rgba(244, 241, 234, 0.25);
     --poster-grain-opacity: 0.60;
+  }
 
+  .mood-poster {
     position: relative;
     isolation: isolate;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: 1.35rem;
-    min-block-size: 100svh;
-    padding: clamp(1.15rem, 3vw, 1.85rem);
-    padding-block-start: max(1.15rem, env(safe-area-inset-top));
+    min-block-size: calc(100svh - 3.75rem);
+    padding: 0;
     border-radius: var(--radius-lg);
     color: var(--poster-ink);
     background: #121110;
@@ -422,16 +435,22 @@
     transition: color 360ms var(--ease-out);
   }
 
+  .mood-poster[data-loading="true"] {
+    min-block-size: 100svh;
+  }
+
   @media (min-width: 960px) {
-    .mood-poster {
-      min-block-size: min(45rem, calc(100svh - 5.5rem));
+    .mood-poster,
+    .mood-poster[data-loading="true"] {
+      min-block-size: min(41rem, calc(100svh - 9.75rem));
       border: 1px solid var(--color-border);
       box-shadow: var(--shadow-paper-lg);
     }
   }
 
   /* Stage 02 Ink Polarity (Dark Ink #121110 over warm Dorado -> Humo) */
-  .mood-poster[data-stage="despejado"] {
+  .mood-poster[data-stage="despejado"],
+  .poster-slide[data-stage="despejado"] {
     --poster-ink: #121110;
     --poster-ink-muted: rgba(18, 17, 16, 0.78);
     --poster-ink-dim: rgba(18, 17, 16, 0.65);
@@ -458,8 +477,67 @@
     --poster-grain-opacity: 0.78;
   }
 
-  .mood-poster[data-ink="dark"] :where(a, button):focus-visible {
+  .mood-poster[data-ink="dark"] :where(a, button):focus-visible,
+  .poster-slide[data-ink="dark"] :where(a, button):focus-visible {
     outline-color: #121110;
+  }
+
+  /* Horizontal Scroll-Snap Track & Day Slides */
+  .poster-track {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
+    display: flex;
+    align-items: stretch;
+    inline-size: 100%;
+    min-block-size: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    touch-action: manipulation;
+    scrollbar-width: none;
+  }
+
+  .poster-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .poster-track {
+      scroll-behavior: smooth;
+    }
+  }
+
+  .poster-track:focus-visible {
+    outline: 2px solid var(--color-secondary);
+    outline-offset: -3px;
+  }
+
+  .poster-slide {
+    position: relative;
+    isolation: isolate;
+    flex: 0 0 100%;
+    inline-size: 100%;
+    min-block-size: 100%;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: clamp(0.65rem, 1.8svh, 1.05rem);
+    padding-inline: clamp(1.15rem, 3vw, 1.85rem);
+    padding-block-start: calc(max(1.15rem, env(safe-area-inset-top)) + 3.75rem);
+    padding-block-end: calc(var(--poster-bottom-reserve, 4.25rem) + 0.75rem);
+    color: var(--poster-ink);
+    background: #121110;
+    overflow: hidden;
+  }
+
+  @media (min-width: 960px) {
+    .poster-slide {
+      padding-block-end: clamp(1.35rem, 3vw, 1.85rem);
+    }
   }
 
   /* Dual-layer Full-Container Stage Surface & Atmospheric Scene */
@@ -576,7 +654,7 @@
     background-size: 100% 100%, var(--paper-tile);
   }
 
-  .mood-poster > :not(.poster-stage-layers):not(.poster-grain):not(.poster-loader) {
+  .poster-slide > :not(.poster-stage-layers):not(.poster-grain) {
     position: relative;
     z-index: 2;
   }
@@ -584,9 +662,7 @@
   /* Neutral Carbón Loading / Splash State */
   .mood-poster[data-loading="true"] > :is(
     .poster-top,
-    .poster-emblem-stage,
-    .poster-stage-block,
-    .poster-readout,
+    .poster-track,
     .poster-bottom-bar
   ) {
     opacity: 0;
@@ -596,9 +672,7 @@
 
   .mood-poster[data-loading="false"] > :is(
     .poster-top,
-    .poster-emblem-stage,
-    .poster-stage-block,
-    .poster-readout,
+    .poster-track,
     .poster-bottom-bar
   ) {
     transition: opacity 280ms var(--ease-out);
@@ -606,9 +680,7 @@
 
   .mood-poster[data-instant="true"] > :is(
     .poster-top,
-    .poster-emblem-stage,
-    .poster-stage-block,
-    .poster-readout,
+    .poster-track,
     .poster-bottom-bar
   ) {
     transition: none;
@@ -768,10 +840,16 @@
   }
 
   .poster-top {
+    position: absolute;
+    top: 0;
+    inset-inline: 0;
+    z-index: 3;
+    pointer-events: none;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 0.75rem;
+    padding: max(1.15rem, env(safe-area-inset-top)) clamp(1.15rem, 3vw, 1.85rem) 0;
   }
 
   .poster-top-left {
@@ -782,6 +860,7 @@
   }
 
   .poster-city-pill {
+    pointer-events: auto;
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
@@ -822,6 +901,7 @@
   }
 
   .poster-gps-btn {
+    pointer-events: auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -859,6 +939,7 @@
   }
 
   .poster-brand-mark {
+    pointer-events: auto;
     display: inline-flex;
     flex-direction: column;
     align-items: center;
@@ -895,8 +976,8 @@
     position: relative;
     display: grid;
     place-items: center;
-    min-block-size: clamp(9.5rem, 26vw, 12.25rem);
-    margin-block: 0.15rem;
+    min-block-size: clamp(7.25rem, 18svh, 11.5rem);
+    margin-block: 0.1rem;
   }
 
   .poster-emblem-slot {
@@ -916,7 +997,7 @@
   }
 
   .emblem-svg {
-    width: clamp(9.75rem, 35vw, 12.75rem);
+    width: clamp(8.25rem, 29vw, 12rem);
     height: auto;
     overflow: visible;
     filter: var(--poster-emblem-shadow);
@@ -1034,12 +1115,12 @@
   }
 
   @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .poster-emblem-slot--curr {
+    .poster-slide[data-slide-state="active"] .poster-emblem-slot--curr {
       translate: calc(var(--poster-px) * 5px) calc(var(--poster-py) * 4px);
       transition: translate 280ms var(--ease-out);
     }
 
-    .poster-stage-layer--curr .atmo-canvas {
+    .poster-slide[data-slide-state="active"] .poster-stage-layer--curr .atmo-canvas {
       translate: calc(var(--poster-px) * -3px) calc(var(--poster-py) * -2.5px);
       transition: translate 380ms var(--ease-out);
     }
@@ -1057,35 +1138,35 @@
     }
 
     /* Stage typography micro-cascade on stage/city switch */
-    .mood-poster.is-stage-entering .stage-index {
+    .poster-slide.is-stage-entering .poster-stage-kicker {
       animation: stageTextRise 380ms var(--ease-out) 20ms both;
     }
 
-    .mood-poster.is-stage-entering .stage-line:first-of-type {
+    .poster-slide.is-stage-entering .stage-line--1 {
       animation: stageTextRise 420ms var(--ease-out) 60ms both;
     }
 
-    .mood-poster.is-stage-entering .stage-line:last-of-type {
+    .poster-slide.is-stage-entering .stage-line--2 {
       animation: stageTextRise 440ms var(--ease-out) 105ms both;
     }
 
-    .mood-poster.is-stage-entering .poster-meta-row {
+    .poster-slide.is-stage-entering .poster-meta-row {
       animation: stageFadeUp 420ms var(--ease-out) 150ms both;
     }
 
-    .mood-poster.is-stage-entering .poster-temp {
+    .poster-slide.is-stage-entering .poster-temp {
       animation: tempScaleIn 460ms var(--ease-out) 130ms both;
     }
 
-    .mood-poster.is-stage-entering .poster-condition {
+    .poster-slide.is-stage-entering .poster-condition {
       animation: stageFadeUp 380ms var(--ease-out) 155ms both;
     }
 
-    .mood-poster.is-stage-entering .poster-metric-item:first-child {
+    .poster-slide.is-stage-entering .poster-metric-item:first-child {
       animation: stageFadeUp 380ms var(--ease-out) 185ms both;
     }
 
-    .mood-poster.is-stage-entering .poster-metric-item:last-child {
+    .poster-slide.is-stage-entering .poster-metric-item:last-child {
       animation: stageFadeUp 380ms var(--ease-out) 225ms both;
     }
 
@@ -1463,12 +1544,17 @@
     }
   }
 
-  /* WCAG 2.2.2 Pause mechanism (pauses emblem, poster-scroll cue, and full-poster atmosphere) */
+  /* WCAG 2.2.2 Pause mechanism + offscreen slide GPU throttling */
   .mood-poster[data-motion="paused"] .emblem-svg,
   .mood-poster[data-motion="paused"] .emblem-svg *,
   .mood-poster[data-motion="paused"] .poster-stage-layers,
   .mood-poster[data-motion="paused"] .poster-stage-layers *,
-  .mood-poster[data-motion="paused"] .poster-scroll-arrow {
+  .mood-poster[data-motion="paused"] .poster-scroll-arrow,
+  .mood-poster[data-motion="paused"] .day-live-dot,
+  .poster-slide[data-slide-state="idle"] .emblem-svg,
+  .poster-slide[data-slide-state="idle"] .emblem-svg *,
+  .poster-slide[data-slide-state="idle"] .poster-stage-layers,
+  .poster-slide[data-slide-state="idle"] .poster-stage-layers * {
     animation-play-state: paused !important;
   }
 
@@ -2055,13 +2141,53 @@
     text-shadow: var(--poster-text-shadow);
   }
 
+  .poster-stage-kicker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block-end: 0.28em;
+  }
+
   .stage-index {
-    display: block;
+    display: inline-block;
     font-size: 0.52em;
     font-weight: 700;
     letter-spacing: 0.04em;
-    margin-block-end: 0.18em;
     opacity: 0.85;
+  }
+
+  .poster-day-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    font-family: var(--font-body);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+    color: var(--poster-ink-muted);
+    text-shadow: none;
+  }
+
+  .day-live-dot {
+    width: 0.42rem;
+    height: 0.42rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent);
+    box-shadow: 0 0 8px var(--color-accent-glow);
+  }
+
+  .poster-slide[data-ink="dark"] .day-live-dot {
+    background: #121110;
+    box-shadow: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .day-live-dot {
+      animation: dotPulse 3.6s ease-in-out infinite;
+    }
   }
 
   .stage-line {
@@ -2132,6 +2258,18 @@
     text-shadow: var(--poster-text-shadow);
   }
 
+  .poster-temp--range {
+    font-size: clamp(2.85rem, 2.2rem + 2vw, 3.85rem);
+    white-space: nowrap;
+  }
+
+  .poster-temp-min {
+    font-size: 0.48em;
+    font-weight: 400;
+    color: var(--poster-ink-muted);
+    margin-inline-start: 0.12em;
+  }
+
   .mood-poster.is-transitioning .poster-temp {
     view-transition-name: mood-temp;
   }
@@ -2166,8 +2304,8 @@
     color: var(--poster-ink);
   }
 
-  /* Stage 02 Split Layout matching mockup.jpg center screen */
-  .mood-poster[data-layout="split"] .poster-readout {
+  /* Split Layout for active weather stages */
+  .poster-slide[data-layout="split"] .poster-readout {
     flex-direction: row;
     align-items: flex-end;
     justify-content: space-between;
@@ -2175,43 +2313,51 @@
     gap: 1rem;
   }
 
-  .mood-poster[data-layout="split"] .poster-temp-block {
+  .poster-slide[data-layout="split"] .poster-temp-block {
     text-align: start;
   }
 
-  .mood-poster[data-layout="split"] .poster-metrics {
+  .poster-slide[data-layout="split"] .poster-metrics {
     align-items: flex-end;
     text-align: end;
     padding-block-end: 0.35rem;
   }
 
   .poster-bottom-bar {
+    position: absolute;
+    bottom: 0;
+    inset-inline: 0;
+    z-index: 3;
+    pointer-events: none;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 0.55rem;
+    gap: 0.5rem;
+    padding: 0 clamp(0.85rem, 3vw, 1.85rem) clamp(0.9rem, 2.2vw, 1.3rem);
   }
 
   .poster-scroll-cue,
   .poster-install-btn {
+    pointer-events: auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     align-self: center;
-    gap: 0.45rem;
+    gap: 0.4rem;
     min-block-size: var(--tap);
-    padding: 0.45rem 1.15rem;
+    padding: 0.45rem 1.05rem;
     border-radius: var(--radius-pill);
     background: var(--poster-chip-bg);
     border: 1px solid var(--poster-chip-border);
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
     box-shadow: var(--poster-chip-shadow);
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 600;
-    letter-spacing: 0.13em;
+    letter-spacing: 0.11em;
     text-transform: uppercase;
+    white-space: nowrap;
     color: var(--poster-ink);
     transition:
       border-color var(--dur-1) var(--ease-out),
@@ -2222,7 +2368,21 @@
   }
 
   .poster-install-btn {
-    padding-inline: 1.05rem;
+    padding-inline: 0.95rem;
+  }
+
+  @media (max-width: 440px) {
+    .poster-bottom-bar {
+      gap: 0.45rem;
+    }
+
+    .poster-scroll-cue,
+    .poster-install-btn {
+      padding: 0.4rem 0.85rem;
+      font-size: 0.6875rem;
+      letter-spacing: 0.08em;
+      gap: 0.35rem;
+    }
   }
 
   .poster-scroll-cue:hover,
@@ -2255,6 +2415,157 @@
     .poster-bottom-bar,
     .poster-scroll-cue {
       display: none;
+    }
+  }
+
+  /* Below-Card Day Navigation Bar (Desktop arrows + 7-day markers; Mobile slim dock) */
+  .poster-day-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.55rem 0.7rem;
+    border: var(--hairline);
+    border-radius: var(--radius-md);
+    background-color: var(--glass-surface);
+    -webkit-backdrop-filter: blur(14px) saturate(112%);
+    backdrop-filter: blur(14px) saturate(112%);
+    box-shadow: var(--shadow-paper-md);
+  }
+
+  .poster-day-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: var(--tap);
+    min-block-size: var(--tap);
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+    background: rgba(18, 17, 16, 0.55);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-paper-sm);
+    color: var(--color-text-light);
+    touch-action: manipulation;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out),
+      box-shadow var(--dur-2) var(--ease-out),
+      transform var(--dur-1) var(--ease-out),
+      opacity var(--dur-1) var(--ease-out);
+  }
+
+  .poster-day-arrow:hover:not(:disabled) {
+    background: rgba(212, 163, 89, 0.16);
+    border-color: var(--color-border-accent);
+    color: #FFFFFF;
+    box-shadow: var(--shadow-paper-hover);
+    transform: translateY(-1.5px);
+  }
+
+  .poster-day-arrow:active:not(:disabled) {
+    transform: translateY(1px) scale(0.97);
+    box-shadow: var(--shadow-paper-press);
+  }
+
+  .poster-day-arrow:disabled {
+    opacity: 0.32;
+    cursor: default;
+    box-shadow: none;
+  }
+
+  .poster-day-nav-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .poster-day-summary {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .poster-day-current {
+    font-family: var(--font-display);
+    font-size: var(--step-sm);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--color-text-light);
+  }
+
+  .poster-day-date {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+  }
+
+  .poster-day-markers {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+  }
+
+  .poster-day-marker {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.65rem;
+    min-block-size: 1.65rem;
+    padding: 0;
+    touch-action: manipulation;
+    border-radius: var(--radius-pill);
+    transition: transform var(--dur-1) var(--ease-out);
+  }
+
+  .poster-day-marker::before {
+    content: "";
+    width: 0.42rem;
+    height: 0.42rem;
+    border-radius: var(--radius-pill);
+    background: rgba(244, 241, 234, 0.48);
+    transition:
+      width var(--dur-2) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out),
+      box-shadow var(--dur-2) var(--ease-out);
+  }
+
+  .poster-day-marker:hover::before {
+    background: rgba(244, 241, 234, 0.85);
+  }
+
+  .poster-day-marker[aria-current="true"]::before {
+    width: 1.35rem;
+    background: var(--color-accent);
+    box-shadow: 0 0 8px var(--color-accent-glow);
+  }
+
+  .poster-day-marker:active {
+    transform: scale(0.92);
+  }
+
+  @media (max-width: 959px) and (pointer: coarse) {
+    .poster-day-nav {
+      padding: 0.5rem var(--gutter);
+      border-inline: 0;
+      min-block-size: 3.75rem;
+    }
+
+    .poster-day-arrow {
+      display: none;
+    }
+
+    .poster-day-nav-center {
+      flex-direction: row;
+      justify-content: space-between;
+      gap: 0.75rem;
     }
   }
 }
@@ -2520,10 +2831,60 @@
     }
   }
 
+  .brief-meta-right {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
   .brief-updated {
     font-size: var(--step--1);
     font-variant-numeric: tabular-nums;
     color: var(--color-text-dim);
+  }
+
+  .back-to-today-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-block-size: 2rem;
+    padding: 0.2rem 0.75rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border-accent);
+    background: rgba(212, 163, 89, 0.14);
+    box-shadow: var(--shadow-paper-sm);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-light);
+    touch-action: manipulation;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out),
+      box-shadow var(--dur-2) var(--ease-out),
+      transform var(--dur-1) var(--ease-out);
+  }
+
+  .back-to-today-btn:hover {
+    background: rgba(212, 163, 89, 0.24);
+    border-color: var(--color-accent);
+    color: #FFFFFF;
+    box-shadow: var(--shadow-paper-hover);
+    transform: translateY(-1px);
+  }
+
+  .back-to-today-btn:active {
+    transform: translateY(1px) scale(0.97);
+    box-shadow: var(--shadow-paper-press);
+  }
+
+  .back-to-today-dot {
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent);
   }
 
   .brief-copy {
@@ -2864,7 +3225,7 @@
   /* 7-Day Editorial Forecast (Glassmorphism card over grain) */
   .daily-list {
     border: var(--hairline);
-    padding-inline: 1.1rem;
+    padding-inline: 0;
     min-block-size: 24rem;
     background-color: var(--glass-surface);
     -webkit-backdrop-filter: blur(14px) saturate(112%);
@@ -2873,14 +3234,11 @@
   }
 
   .daily-row {
-    display: grid;
-    grid-template-columns: minmax(5.5rem, 7rem) 2rem minmax(0, 1fr) minmax(8.5rem, 13rem);
-    align-items: center;
-    gap: 0.75rem 1rem;
-    padding-block: 0.9rem;
     border-bottom: var(--hairline);
-    font-variant-numeric: tabular-nums;
-    transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+    border-left: 2px solid transparent;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
   }
 
   .daily-row:last-child {
@@ -2889,6 +3247,33 @@
 
   .daily-row:hover {
     border-bottom-color: var(--color-secondary);
+    background-color: rgba(244, 241, 234, 0.03);
+  }
+
+  .daily-row.is-selected {
+    border-left-color: var(--color-accent);
+    background-color: rgba(212, 163, 89, 0.09);
+  }
+
+  .daily-row.is-selected .daily-day strong {
+    color: var(--color-accent);
+  }
+
+  .daily-row-btn {
+    width: 100%;
+    min-block-size: var(--tap);
+    display: grid;
+    grid-template-columns: minmax(5.5rem, 7rem) 2rem minmax(0, 1fr) minmax(8.5rem, 13rem);
+    align-items: center;
+    gap: 0.75rem 1rem;
+    padding: 0.9rem 1.1rem;
+    text-align: start;
+    font-variant-numeric: tabular-nums;
+    touch-action: manipulation;
+  }
+
+  .daily-row-btn:focus-visible {
+    outline-offset: -2px;
   }
 
   .daily-row:hover .daily-bar-fill {
@@ -2905,6 +3290,7 @@
     font-size: 1rem;
     font-weight: 700;
     color: var(--color-text-light);
+    transition: color var(--dur-1) var(--ease-out);
   }
 
   .daily-day span {
@@ -2965,8 +3351,9 @@
   }
 
   @media (max-width: 560px) {
-    .daily-row {
+    .daily-row-btn {
       grid-template-columns: minmax(4.75rem, 6rem) 1.75rem minmax(0, 1fr);
+      padding-inline: 0.9rem;
     }
 
     .daily-cond {
@@ -3393,6 +3780,12 @@
       transition-duration: 100ms;
     }
 
+    .poster-day-arrow,
+    .poster-day-marker::before,
+    .back-to-today-btn {
+      transition-duration: 100ms;
+    }
+
     .poster-grain {
       opacity: 0.5;
     }
@@ -3406,6 +3799,9 @@
 
   @media (forced-colors: active) {
     .mood-poster,
+    .poster-day-nav,
+    .poster-day-arrow,
+    .back-to-today-btn,
     .stages-switcher,
     .atmo-cell,
     .hourly-strip,
@@ -3420,8 +3816,19 @@
       opacity: 0;
     }
 
+    .poster-day-marker::before {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+
+    .poster-day-marker[aria-current="true"]::before {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+
     .stage-chip.is-active,
-    .hourly-item.is-now {
+    .hourly-item.is-now,
+    .daily-row.is-selected {
       outline: 2px solid Highlight;
     }
 

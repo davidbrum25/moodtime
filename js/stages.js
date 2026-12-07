@@ -225,6 +225,19 @@ export function resolveStage({
   return 'cubierto';
 }
 
+/**
+ * Resolve the atmospheric stage for a full forecast day without day/night/dawn drift.
+ */
+export function resolveDayStage(day) {
+  if (!day) return 'cubierto';
+  return resolveStage({
+    weatherCode: day.weatherCode,
+    isDay: 1,
+    windSpeed: day.windMax ?? 0,
+    windGusts: Number(day.windGustsMax) >= 65 ? day.windGustsMax : 0,
+  });
+}
+
 const WMO_LABELS = {
   0: { day: 'Despejado', night: 'Noche despejada' },
   1: { day: 'Mayormente despejado', night: 'Mayormente despejado' },
@@ -330,6 +343,50 @@ export function buildEditorialBrief(current, dailyToday, unit = 'C') {
     }
   }
   return parts.join(' ');
+}
+
+export function buildDayEditorialBrief(day, unit = 'C') {
+  if (!day) return 'Consultando proyección del día…';
+  const rawLabel = (day.fullDayLabel || day.dayLabel || '').trim();
+  const lowerLabel = rawLabel.toLowerCase();
+  let dayPhrase = 'para la jornada';
+  if (lowerLabel === 'hoy' || lowerLabel === 'mañana') {
+    dayPhrase = `para ${lowerLabel}`;
+  } else if (lowerLabel && lowerLabel !== '—') {
+    dayPhrase = `para el ${lowerLabel}`;
+  }
+
+  const cond = describeWmoCode(day.weatherCode, 1).toLowerCase();
+  const minT = formatTemp(day.tempMin, unit);
+  const maxT = formatTemp(day.tempMax, unit);
+  const firstSentence = `${dayPhrase.charAt(0).toUpperCase()}${dayPhrase.slice(1)} se espera ${cond}, con mínima de ${minT} y máxima de ${maxT}.`;
+
+  const rainProbNum = Number(day.precipProbMax);
+  const rainProb = Number.isFinite(rainProbNum) ? Math.round(rainProbNum) : 0;
+  const precipSumNum = Number(day.precipSum);
+  const hasPrecipSum = Number.isFinite(precipSumNum) && precipSumNum >= 0.2;
+
+  let rainClause;
+  if (rainProb >= 35) {
+    rainClause = hasPrecipSum
+      ? `${rainProb}% de probabilidad de precipitaciones (${precipSumNum.toFixed(1)} mm)`
+      : `${rainProb}% de probabilidad de precipitaciones`;
+  } else {
+    rainClause = 'Sin lluvias significativas previstas';
+  }
+
+  const windNum = Number(day.windMax);
+  const hasWind = Number.isFinite(windNum);
+  const dir = formatWindDir(day.windDirection);
+  const windClause = hasWind
+    ? (dir !== '—' ? `viento ${dir} hasta ${Math.round(windNum)} km/h` : `viento hasta ${Math.round(windNum)} km/h`)
+    : null;
+
+  const secondSentence = windClause
+    ? `${rainClause} y ${windClause}.`
+    : `${rainClause}.`;
+
+  return `${firstSentence} ${secondSentence}`;
 }
 
 /**

@@ -68,160 +68,161 @@
 
   <main id="main-stage" class="mood-shell">
     <div class="container mood-grid">
-      <!-- Left / Mobile Hero: Atmospheric Stage Poster -->
+      <!-- Left / Mobile Hero: Multi-Day Atmospheric Stage Carousel -->
       <div class="poster-column">
-        <article
-          id="mood-poster"
-          class="mood-poster"
-          data-stage="loading"
-          data-loading="true"
-          data-ink="light"
-          data-layout="centered"
-          aria-busy="true"
-          aria-labelledby="stage-heading"
+        <section
+          class="poster-carousel"
+          aria-roledescription="carousel"
+          aria-label="Pronóstico diario"
         >
-          <!-- Dual-layer Full-Container Stage Backgrounds & Atmospheric Motion Canvas -->
-          <div class="poster-stage-layers" aria-hidden="true">
-            <div class="poster-stage-layer poster-stage-layer--prev" id="poster-bg-prev" data-stage="loading"></div>
-            <div class="poster-stage-layer poster-stage-layer--curr" id="poster-bg-curr" data-stage="loading"></div>
-          </div>
-          <div class="poster-grain" aria-hidden="true"></div>
+          <article
+            id="mood-poster"
+            class="mood-poster"
+            data-stage="loading"
+            data-loading="true"
+            data-ink="light"
+            data-layout="centered"
+            aria-busy="true"
+            aria-labelledby="stage-heading"
+          >
+            <h1 id="stage-heading" class="visually-hidden" tabindex="-1">Moodtime · Estados del tiempo</h1>
 
-          <!-- Neutral Carbón Loading / Splash State -->
-          <div class="poster-loader" id="poster-loader" data-state="loading">
-            <div class="poster-loader-brand">
-              <span class="moodtime-isotype poster-loader-isotype" aria-hidden="true"></span>
-              <span class="poster-loader-wordmark">MOODTIME</span>
+            <!-- Neutral Carbón Loading / Splash State -->
+            <div class="poster-loader" id="poster-loader" data-state="loading">
+              <div class="poster-loader-brand">
+                <span class="moodtime-isotype poster-loader-isotype" aria-hidden="true"></span>
+                <span class="poster-loader-wordmark">MOODTIME</span>
+              </div>
+              <progress
+                class="loading-spinner"
+                id="poster-loader-spinner"
+                aria-label="Cargando estado del tiempo"
+              ></progress>
+              <p class="poster-loader-msg" id="poster-loader-msg" aria-live="polite">Consultando el tiempo…</p>
+              <div class="poster-loader-actions">
+                <button type="button" class="poster-city-pill" id="loader-retry-btn" hidden>
+                  <span>Reintentar</span>
+                </button>
+                <button type="button" class="poster-city-pill" id="loader-city-trigger">
+                  <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                    <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/>
+                    <circle cx="12" cy="11" r="2"/>
+                  </svg>
+                  <span>Elegir ciudad</span>
+                </button>
+              </div>
             </div>
-            <progress
-              class="loading-spinner"
-              id="poster-loader-spinner"
-              aria-label="Cargando estado del tiempo"
-            ></progress>
-            <p class="poster-loader-msg" id="poster-loader-msg" aria-live="polite">Consultando el tiempo…</p>
-            <div class="poster-loader-actions">
-              <button type="button" class="poster-city-pill" id="loader-retry-btn" hidden>
-                <span>Reintentar</span>
-              </button>
-              <button type="button" class="poster-city-pill" id="loader-city-trigger">
-                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
-                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/>
-                  <circle cx="12" cy="11" r="2"/>
-                </svg>
-                <span>Elegir ciudad</span>
-              </button>
-            </div>
-          </div>
 
-          <div class="poster-top">
-            <div class="poster-top-left">
+            <div class="poster-top">
+              <div class="poster-top-left">
+                <button
+                  type="button"
+                  class="poster-city-pill"
+                  id="poster-city-trigger"
+                  aria-label="Cambiar ciudad"
+                >
+                  <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                    <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/>
+                    <circle cx="12" cy="11" r="2"/>
+                  </svg>
+                  <span id="poster-city-name">Ubicación</span>
+                  <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6"/>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="poster-gps-btn"
+                  id="poster-gps-trigger"
+                  aria-label="Usar mi ubicación actual"
+                >
+                  <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+                  </svg>
+                </button>
+              </div>
+
               <button
                 type="button"
-                class="poster-city-pill"
-                id="poster-city-trigger"
-                aria-label="Cambiar ciudad"
+                class="poster-brand-mark"
+                id="moodtime-mark-btn"
+                aria-label="Moodtime, volver a hoy en vivo"
               >
-                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
-                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/>
-                  <circle cx="12" cy="11" r="2"/>
-                </svg>
-                <span id="poster-city-name">Ubicación</span>
-                <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <span class="moodtime-isotype" aria-hidden="true"></span>
+                <span>MOODTIME</span>
+              </button>
+            </div>
+
+            <!-- Horizontal Scroll-Snap Track for Today + Next Days -->
+            <div
+              class="poster-track"
+              id="poster-track"
+              tabindex="0"
+              role="group"
+              aria-label="Tarjetas de pronóstico por día"
+            ></div>
+
+            <div class="poster-bottom-bar">
+              <a href="#pronostico-completo" class="poster-scroll-cue" id="poster-scroll-cue">
+                <span id="poster-scroll-cue-label">Pronóstico completo</span>
+                <svg class="ui-icon ui-icon--sm poster-scroll-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
                   <path d="m6 9 6 6 6-6"/>
                 </svg>
-              </button>
+              </a>
               <button
                 type="button"
-                class="poster-gps-btn"
-                id="poster-gps-trigger"
-                aria-label="Usar mi ubicación actual"
+                class="poster-install-btn"
+                id="poster-install-btn"
+                hidden
+                aria-label="Instalar Moodtime en tu dispositivo"
               >
-                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
-                  <circle cx="12" cy="12" r="3"/>
-                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+                <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                  <path d="M12 3v12"/>
+                  <path d="m7 10 5 5 5-5"/>
+                  <path d="M4 19h16"/>
                 </svg>
+                <span>Instalar</span>
               </button>
+            </div>
+          </article>
+
+          <!-- Below-card Day Navigation Bar (Arrows on desktop, day label + 7 markers) -->
+          <div class="poster-day-nav" id="poster-day-nav" hidden>
+            <button
+              type="button"
+              class="poster-day-arrow"
+              id="day-prev-btn"
+              data-day-nav="prev"
+              aria-label="Día anterior"
+              disabled
+            >
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <path d="m15 18-6-6 6-6"/>
+              </svg>
+            </button>
+
+            <div class="poster-day-nav-center">
+              <div class="poster-day-summary">
+                <strong class="poster-day-current" id="day-nav-label">Hoy</strong>
+                <span class="poster-day-date" id="day-nav-date">—</span>
+              </div>
+              <nav class="poster-day-markers" id="poster-day-markers" aria-label="Elegir día del pronóstico"></nav>
             </div>
 
             <button
               type="button"
-              class="poster-brand-mark"
-              id="moodtime-mark-btn"
-              aria-label="Moodtime, volver al clima en vivo"
+              class="poster-day-arrow"
+              id="day-next-btn"
+              data-day-nav="next"
+              aria-label="Día siguiente"
             >
-              <span class="moodtime-isotype" aria-hidden="true"></span>
-              <span>MOODTIME</span>
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <path d="m9 18 6-6-6-6"/>
+              </svg>
             </button>
           </div>
-
-          <div class="poster-emblem-stage" id="poster-emblem-stage" aria-hidden="true">
-            <div class="poster-emblem-slot poster-emblem-slot--prev" id="poster-emblem-prev"></div>
-            <div class="poster-emblem-slot poster-emblem-slot--curr" id="poster-emblem"></div>
-          </div>
-
-          <div class="poster-stage-block">
-            <h1 id="stage-heading" class="poster-stage-title" tabindex="-1">
-              <span class="stage-index" id="stage-index"></span>
-              <span class="stage-line" id="stage-line-1"></span>
-              <span class="stage-line" id="stage-line-2"></span>
-            </h1>
-
-            <div class="poster-meta-row">
-              <button
-                type="button"
-                class="poster-hex-btn"
-                id="poster-hex-btn"
-                aria-label="Copiar código hexadecimal de la etapa"
-              >
-                <span id="stage-hex"></span>
-              </button>
-              <span class="poster-contrast-badge" id="stage-contrast">
-                <span class="contrast-dot" aria-hidden="true"></span>
-                <span id="stage-contrast-text"></span>
-              </span>
-            </div>
-          </div>
-
-          <div class="poster-readout" id="poster-readout">
-            <div class="poster-temp-block">
-              <span class="poster-temp" id="poster-temp"></span>
-              <p class="poster-condition" id="poster-condition"></p>
-            </div>
-            <dl class="poster-metrics" id="poster-metrics">
-              <div class="poster-metric-item">
-                <dt id="metric-1-label"></dt>
-                <dd id="metric-1-value"></dd>
-              </div>
-              <div class="poster-metric-item">
-                <dt id="metric-2-label"></dt>
-                <dd id="metric-2-value"></dd>
-              </div>
-            </dl>
-          </div>
-
-          <div class="poster-bottom-bar">
-            <a href="#pronostico-completo" class="poster-scroll-cue" id="poster-scroll-cue">
-              <span>Pronóstico completo</span>
-              <svg class="ui-icon ui-icon--sm poster-scroll-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
-                <path d="m6 9 6 6 6-6"/>
-              </svg>
-            </a>
-            <button
-              type="button"
-              class="poster-install-btn"
-              id="poster-install-btn"
-              hidden
-              aria-label="Instalar Moodtime en tu dispositivo"
-            >
-              <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
-                <path d="M12 3v12"/>
-                <path d="m7 10 5 5 5-5"/>
-                <path d="M4 19h16"/>
-              </svg>
-              <span>Instalar</span>
-            </button>
-          </div>
-        </article>
+        </section>
       </div>
 
       <!-- Right / Below Fold: Editorial Weather Workspace -->
@@ -313,7 +314,18 @@
               <span class="eyebrow-dot" aria-hidden="true"></span>
               <span id="brief-stage-tag">MOODTIME · EN VIVO</span>
             </span>
-            <span class="brief-updated" id="brief-updated">—</span>
+            <div class="brief-meta-right">
+              <span class="brief-updated" id="brief-updated">—</span>
+              <button
+                type="button"
+                class="back-to-today-btn"
+                id="back-to-today-btn"
+                hidden
+              >
+                <span class="back-to-today-dot" aria-hidden="true"></span>
+                <span>Volver a hoy</span>
+              </button>
+            </div>
           </div>
           <p class="brief-copy" id="editorial-brief">
             Consultando condiciones actuales y proyección atmosférica…
@@ -377,7 +389,7 @@
         <section class="weather-section" aria-labelledby="daily-heading">
           <div class="section-head scroll-reveal">
             <h2 class="section-title" id="daily-heading">próximos <strong>7 días</strong></h2>
-            <span class="section-meta">Mín / Máx</span>
+            <span class="section-meta" id="daily-meta">Tocá un día · Mín / Máx</span>
           </div>
           <ol class="daily-list" id="daily-list"></ol>
         </section>

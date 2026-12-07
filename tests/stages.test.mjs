@@ -12,12 +12,14 @@ import {
   STAGES,
   STAGES_ORDER,
   resolveStage,
+  resolveDayStage,
   parseMinutes,
   convertTemp,
   formatTemp,
   formatVisibility,
   formatUvLevel,
   describeWmoCode,
+  buildDayEditorialBrief,
   renderStageAtmosphere,
   renderStageEmblem,
 } from '../js/stages.js';
@@ -26,6 +28,7 @@ import {
   cleanPlaceName,
   extractReverseCity,
   findCurrentHourIndex,
+  normalizeWeatherPayload,
 } from '../js/weather-api.js';
 
 import {
@@ -219,7 +222,7 @@ test('PWA manifest, icons, service worker, and headers satisfy Android Chrome in
   const sw = fs.readFileSync(path.join(REPO_ROOT, 'sw.js'), 'utf8');
   assert.match(sw, /addEventListener\(\s*['"]fetch['"]/, 'sw.js must register a fetch listener for WebAPK');
   assert.match(sw, /paper-tooth\.png/, 'sw.js must precache paper-tooth.png');
-  assert.match(sw, /moodtime-shell-v6/, 'sw.js must be bumped to moodtime-shell-v6');
+  assert.match(sw, /moodtime-shell-v7/, 'sw.js must be bumped to moodtime-shell-v7');
 
   const texPath = path.join(REPO_ROOT, 'assets/textures/paper-tooth.png');
   assert.ok(fs.existsSync(texPath), 'paper-tooth.png missing on disk');
@@ -307,3 +310,217 @@ test('HTML uses neutral loading splash, preconnect hint, and CSS hides stage swi
   assert.match(css, /forced-color-adjust:\s*none;/);
   assert.match(css, /@supports not \(background-clip:\s*border-area\)/);
 });
+
+test('resolveDayStage maps all daily forecast conditions without night or dawn drift', () => {
+  assert.equal(resolveDayStage(null), 'cubierto');
+  assert.equal(resolveDayStage({ weatherCode: 95, windMax: 12 }), 'tormenta');
+  assert.equal(resolveDayStage({ weatherCode: 75, windMax: 15 }), 'nieve');
+  assert.equal(resolveDayStage({ weatherCode: 63, windMax: 20 }), 'lluvia');
+  assert.equal(resolveDayStage({ weatherCode: 45, windMax: 8 }), 'niebla');
+  assert.equal(resolveDayStage({ weatherCode: 1, windMax: 42 }), 'viento');
+  assert.equal(resolveDayStage({ weatherCode: 2, windMax: 28, windGustsMax: 68 }), 'viento');
+  assert.equal(resolveDayStage({ weatherCode: 3, windMax: 15 }), 'cubierto');
+  assert.equal(resolveDayStage({ weatherCode: 0, windMax: 10 }), 'despejado');
+  assert.equal(resolveDayStage({ weatherCode: 1, windMax: 12 }), 'parcial');
+  assert.equal(resolveDayStage({ weatherCode: 2, windMax: 12 }), 'parcial');
+
+  for (const code of [0, 1, 2, 3, 45, 61, 71, 95]) {
+    const resolved = resolveDayStage({ weatherCode: code, windMax: 10 });
+    assert.notEqual(resolved, 'noche');
+    assert.notEqual(resolved, 'amanecer');
+  }
+});
+
+test('buildDayEditorialBrief formats natural Spanish summaries across days, units, and partial data', () => {
+  const tomorrowRain = {
+    fullDayLabel: 'Mañana',
+    weatherCode: 63,
+    tempMin: 14,
+    tempMax: 21,
+    precipProbMax: 80,
+    precipSum: 8.4,
+    windMax: 24,
+    windDirection: 225,
+  };
+  assert.equal(
+    buildDayEditorialBrief(tomorrowRain, 'C'),
+    'Para mañana se espera lluvia moderada, con mínima de 14°C y máxima de 21°C. 80% de probabilidad de precipitaciones (8.4 mm) y viento SO hasta 24 km/h.',
+  );
+
+  const wednesdayClear = {
+    fullDayLabel: 'Miércoles',
+    weatherCode: 0,
+    tempMin: 10,
+    tempMax: 25,
+    precipProbMax: 10,
+    precipSum: 0,
+    windMax: 15,
+    windDirection: 45,
+  };
+  assert.equal(
+    buildDayEditorialBrief(wednesdayClear, 'F'),
+    'Para el miércoles se espera despejado, con mínima de 50°F y máxima de 77°F. Sin lluvias significativas previstas y viento NE hasta 15 km/h.',
+  );
+
+  const legacyDay = {
+    dayLabel: 'Jue',
+    weatherCode: 2,
+    tempMin: 12,
+    tempMax: 22,
+    precipProbMax: 20,
+  };
+  const legacyText = buildDayEditorialBrief(legacyDay, 'C');
+  assert.doesNotMatch(legacyText, /NaN|undefined/);
+  assert.match(legacyText, /^Para el jue se espera parcialmente nublado, con mínima de 12°C y máxima de 22°C\./);
+});
+
+test('normalizeWeatherPayload builds 7-day hourly breakdowns, atmospheric aggregates, and keeps top-level hourly compatible', () => {
+  const dates = [
+    '2026-12-07',
+    '2026-12-08',
+    '2026-12-09',
+    '2026-12-10',
+    '2026-12-11',
+    '2026-12-12',
+    '2026-12-13',
+  ];
+
+  const hourlyTime = [];
+  const temp = [];
+  const apparent = [];
+  const humidity = [];
+  const precipProb = [];
+  const hWeatherCode = [];
+  const isDay = [];
+  const cloudCover = [];
+  const pressure = [];
+  const visibility = [];
+  const uvIndex = [];
+  const windSpeed = [];
+  const windGusts = [];
+  const windDir = [];
+
+  for (let d = 0; d < dates.length; d += 1) {
+    for (let h = 0; h < 24; h += 1) {
+      const hh = String(h).padStart(2, '0');
+      hourlyTime.push(`${dates[d]}T${hh}:00`);
+      temp.push(15 + d + (h % 8));
+      apparent.push(14 + d + (h % 8));
+      humidity.push(d === 2 ? 90 : 50 + d);
+      precipProb.push(d === 1 ? 80 : 10);
+      hWeatherCode.push(d === 2 ? 45 : d === 1 ? 61 : 0);
+      isDay.push(h >= 6 && h <= 19 ? 1 : 0);
+      cloudCover.push(d === 2 ? 100 : 20 + d * 5);
+      pressure.push(1010 + d);
+      // Day 2 (fog): vary visibility from 600m to 5400m -> should pick min 600m
+      // Day 0 (clear): vary visibility between 18000m and 22000m -> mean 20000m
+      visibility.push(d === 2 ? (h === 5 ? 600 : 5400) : (h % 2 === 0 ? 18000 : 22000));
+      uvIndex.push(h === 13 ? 7 : 1);
+      windSpeed.push(12 + d);
+      windGusts.push(20 + d * 2);
+      windDir.push(90);
+    }
+  }
+
+  const raw = {
+    timezone: 'America/Argentina/Cordoba',
+    timezone_abbreviation: 'GMT-3',
+    utc_offset_seconds: -10800,
+    current: {
+      time: '2026-12-07T14:15',
+      temperature_2m: 23.4,
+      apparent_temperature: 22.9,
+      relative_humidity_2m: 48,
+      is_day: 1,
+      precipitation: 0,
+      weather_code: 0,
+      cloud_cover: 15,
+      pressure_msl: 1012,
+      wind_speed_10m: 14,
+      wind_direction_10m: 135,
+      wind_gusts_10m: 22,
+    },
+    hourly: {
+      time: hourlyTime,
+      temperature_2m: temp,
+      apparent_temperature: apparent,
+      relative_humidity_2m: humidity,
+      precipitation_probability: precipProb,
+      weather_code: hWeatherCode,
+      is_day: isDay,
+      cloud_cover: cloudCover,
+      pressure_msl: pressure,
+      visibility,
+      uv_index: uvIndex,
+      wind_speed_10m: windSpeed,
+      wind_gusts_10m: windGusts,
+      wind_direction_10m: windDir,
+    },
+    daily: {
+      time: dates,
+      weather_code: [0, 61, 45, 2, 3, 95, 1],
+      temperature_2m_max: [26, 21, 19, 24, 22, 20, 27],
+      temperature_2m_min: [14, 13, 12, 14, 13, 12, 15],
+      apparent_temperature_max: [26, 20, 19, 24, 21, 19, 28],
+      apparent_temperature_min: [13, 12, 11, 13, 12, 11, 14],
+      sunrise: dates.map((d) => `${d}T05:38`),
+      sunset: dates.map((d) => `${d}T19:52`),
+      uv_index_max: [8, 4, 3, 7, 5, 4, 9],
+      precipitation_probability_max: [10, 80, 30, 15, 25, 90, 5],
+      precipitation_sum: [0, 9.2, 0.4, 0, 0.2, 18.5, 0],
+      wind_speed_10m_max: [18, 25, 10, 16, 20, 34, 14],
+      wind_gusts_10m_max: [28, 42, 18, 24, 31, 56, 22],
+      wind_direction_10m_dominant: [90, 180, 45, 135, 270, 225, 0],
+    },
+  };
+
+  const normalized = normalizeWeatherPayload(raw);
+
+  assert.equal(normalized.daily.length, 7);
+  assert.equal(normalized.hourly.length, 24);
+  assert.equal(normalized.hourly[0].hourLabel, 'Ahora');
+  assert.equal(normalized.hourly[0].isNow, true);
+  assert.equal(normalized.hourly[0].timeIso, '2026-12-07T14:00');
+
+  // Day labels & hourly slices
+  assert.equal(normalized.daily[0].fullDayLabel, 'Hoy');
+  assert.equal(normalized.daily[1].fullDayLabel, 'Mañana');
+  assert.equal(normalized.daily[2].fullDayLabel, 'Miércoles');
+  assert.equal(normalized.daily[0].hourly.length, 24);
+  assert.equal(normalized.daily[0].hourly[14].isNow, true);
+  assert.equal(normalized.daily[0].hourly[14].hourLabel, 'Ahora');
+  assert.equal(normalized.daily[1].hourly.length, 24);
+  assert.equal(normalized.daily[1].hourly[0].hourLabel, '00:00');
+  assert.equal(normalized.daily[1].hourly[0].isNow, false);
+
+  // Aggregates: fog uses minimum visibility, clear uses mean visibility
+  assert.equal(normalized.daily[0].visibilityMeters, 20000);
+  assert.equal(normalized.daily[2].visibilityMeters, 600);
+  assert.equal(normalized.daily[2].humidityAvg, 90);
+  assert.equal(normalized.daily[2].cloudCoverAvg, 100);
+  assert.equal(normalized.daily[2].pressureAvg, 1012);
+  assert.equal(normalized.daily[5].feelsLikeMax, 19);
+  assert.equal(normalized.daily[5].feelsLikeMin, 11);
+  assert.equal(normalized.daily[5].windGustsMax, 56);
+  assert.equal(normalized.daily[5].windDirection, 225);
+  assert.equal(normalized.daily[5].precipSum, 18.5);
+});
+
+test('HTML and CSS implement multi-day carousel track and below-card day navigation controls', () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  assert.match(html, /class="poster-carousel"[\s\S]*aria-roledescription="carousel"/);
+  assert.match(html, /id="poster-track"/);
+  assert.match(html, /<\/article>\s*<!-- Below-card Day Navigation Bar[\s\S]*id="poster-day-nav"/);
+  assert.match(html, /id="day-prev-btn"/);
+  assert.match(html, /id="day-next-btn"/);
+  assert.match(html, /id="poster-day-markers"/);
+  assert.match(html, /id="back-to-today-btn"/);
+  assert.match(html, /id="daily-list"/);
+
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  assert.match(css, /\.poster-track\s*\{[\s\S]*scroll-snap-type:\s*x mandatory;[\s\S]*overscroll-behavior-x:\s*contain;/);
+  assert.match(css, /\.poster-day-nav\s*\{/);
+  assert.match(css, /\.poster-day-marker\[aria-current="true"\]::before/);
+  assert.match(css, /\.daily-row\.is-selected\s*\{/);
+});
+

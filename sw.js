@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'moodtime-shell-';
-const CACHE_NAME = 'moodtime-shell-v6';
+const CACHE_NAME = 'moodtime-shell-v7';
 const NAV_TIMEOUT_MS = 1200;
 
 const SHELL_PATHS = [

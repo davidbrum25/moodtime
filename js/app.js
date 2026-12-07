@@ -1,8 +1,10 @@
 import {
   STAGES,
   resolveStage,
+  resolveDayStage,
   describeWmoCode,
   buildEditorialBrief,
+  buildDayEditorialBrief,
   renderStageAtmosphere,
   renderStageEmblem,
   renderMiniIcon,
@@ -42,6 +44,21 @@ const state = {
   weather: null,
   unit: loadUnit(),
   stageOverride: 'live',
+  selectedDayIndex: 0,
+  visualDayIndex: 0,
+  pendingDayIndex: null,
+  pendingScrollOrigin: null,
+  pendingStartedAt: 0,
+  lastAnnouncedDayIndex: 0,
+  renderedDaysSig: '',
+  slideEls: [],
+  markerEls: [],
+  slideStageTimers: new Map(),
+  slideEnterTimers: new Map(),
+  trackScrollRaf: null,
+  trackSettleTimer: null,
+  trackResizeObserver: null,
+  isProgrammaticSnap: false,
   recents: loadRecents(),
   isComposing: false,
   isLoading: true,
@@ -54,9 +71,6 @@ const state = {
   banner: null,
   hasRenderedOnce: false,
   motionPaused: false,
-  activeStageId: null,
-  stageEnterTimer: null,
-  stageTransitionTimer: null,
   scrollObserver: null,
   hourlyHintsObserver: null,
   tempUpdateTimer: null,
@@ -68,8 +82,7 @@ const els = {};
 function cacheElements() {
   els.metaThemeColor = document.getElementById('meta-theme-color');
   els.poster = document.getElementById('mood-poster');
-  els.posterBgPrev = document.getElementById('poster-bg-prev');
-  els.posterBgCurr = document.getElementById('poster-bg-curr');
+  els.posterTrack = document.getElementById('poster-track');
   els.posterLoader = document.getElementById('poster-loader');
   els.posterLoaderSpinner = document.getElementById('poster-loader-spinner');
   els.posterLoaderMsg = document.getElementById('poster-loader-msg');
@@ -79,21 +92,15 @@ function cacheElements() {
   els.posterCityName = document.getElementById('poster-city-name');
   els.posterGpsTrigger = document.getElementById('poster-gps-trigger');
   els.moodtimeMarkBtn = document.getElementById('moodtime-mark-btn');
-  els.posterEmblemPrev = document.getElementById('poster-emblem-prev');
-  els.posterEmblem = document.getElementById('poster-emblem');
   els.stageHeading = document.getElementById('stage-heading');
-  els.stageIndex = document.getElementById('stage-index');
-  els.stageLine1 = document.getElementById('stage-line-1');
-  els.stageLine2 = document.getElementById('stage-line-2');
-  els.posterHexBtn = document.getElementById('poster-hex-btn');
-  els.stageHex = document.getElementById('stage-hex');
-  els.stageContrastText = document.getElementById('stage-contrast-text');
-  els.posterTemp = document.getElementById('poster-temp');
-  els.posterCondition = document.getElementById('poster-condition');
-  els.metric1Label = document.getElementById('metric-1-label');
-  els.metric1Value = document.getElementById('metric-1-value');
-  els.metric2Label = document.getElementById('metric-2-label');
-  els.metric2Value = document.getElementById('metric-2-value');
+  els.posterScrollCueLabel = document.getElementById('poster-scroll-cue-label');
+
+  els.posterDayNav = document.getElementById('poster-day-nav');
+  els.dayPrevBtn = document.getElementById('day-prev-btn');
+  els.dayNextBtn = document.getElementById('day-next-btn');
+  els.dayNavLabel = document.getElementById('day-nav-label');
+  els.dayNavDate = document.getElementById('day-nav-date');
+  els.posterDayMarkers = document.getElementById('poster-day-markers');
 
   els.desktopCityTrigger = document.getElementById('desktop-city-trigger');
   els.workspaceCityName = document.getElementById('workspace-city-name');
@@ -111,6 +118,7 @@ function cacheElements() {
 
   els.briefStageTag = document.getElementById('brief-stage-tag');
   els.briefUpdated = document.getElementById('brief-updated');
+  els.backToTodayBtn = document.getElementById('back-to-today-btn');
   els.editorialBrief = document.getElementById('editorial-brief');
   els.dailyQuoteText = document.getElementById('moodtime-quote-text');
   els.dailyQuoteAuthor = document.getElementById('moodtime-quote-author');
@@ -119,6 +127,7 @@ function cacheElements() {
   els.motionToggleBtn = document.getElementById('motion-toggle-btn');
   els.motionToggleLabel = document.getElementById('motion-toggle-label');
 
+  els.hourlyHeading = document.getElementById('hourly-heading');
   els.hourlyMeta = document.getElementById('hourly-meta');
   els.hourlyList = document.getElementById('hourly-list');
   els.dailyList = document.getElementById('daily-list');
@@ -253,6 +262,10 @@ function setPosterLoading(isLoading, { message, state: loaderState = 'loading', 
     }
   }
 
+  if (els.posterDayNav) {
+    els.posterDayNav.hidden = isLoading || !state.weather?.daily || state.weather.daily.length <= 1;
+  }
+
   if (els.posterLoader) {
     els.posterLoader.inert = !isLoading;
     els.posterLoader.setAttribute('aria-hidden', String(!isLoading));
@@ -269,95 +282,923 @@ function setPosterLoading(isLoading, { message, state: loaderState = 'loading', 
   }
 }
 
-function replayStageEntrance() {
-  clearTimeout(state.stageEnterTimer);
-  els.poster.classList.remove('is-stage-entering');
-  requestAnimationFrame(() => {
-    els.poster.classList.add('is-stage-entering');
-    state.stageEnterTimer = setTimeout(() => {
-      els.poster.classList.remove('is-stage-entering');
-    }, 650);
-  });
-}
-
-function transitionPosterStage(nextStageId, { immediate = false } = {}) {
-  const prevStageId = state.activeStageId;
-  clearTimeout(state.stageTransitionTimer);
-
-  if (immediate) {
-    els.posterBgPrev.classList.remove('is-exiting');
-    els.posterBgPrev.replaceChildren();
-    els.posterEmblemPrev.classList.remove('is-exiting');
-    els.posterEmblemPrev.replaceChildren();
-    els.posterBgCurr.removeAttribute('data-reveal');
-    els.posterBgCurr.dataset.stage = nextStageId;
-    els.posterBgCurr.innerHTML = renderStageAtmosphere(nextStageId, 'curr');
-    els.posterEmblem.innerHTML = renderStageEmblem(nextStageId, 'curr');
-    state.activeStageId = nextStageId;
-    return;
-  }
-
-  // Outgoing stage buffer (only when switching between two distinct real stages)
-  if (prevStageId && prevStageId !== nextStageId && STAGES[prevStageId]) {
-    els.posterBgPrev.dataset.stage = prevStageId;
-    els.posterBgPrev.innerHTML = renderStageAtmosphere(prevStageId, 'prev');
-    els.posterBgPrev.classList.remove('is-exiting');
-    void els.posterBgPrev.offsetWidth;
-    els.posterBgPrev.classList.add('is-exiting');
-
-    els.posterEmblemPrev.innerHTML = renderStageEmblem(prevStageId, 'prev');
-    els.posterEmblemPrev.classList.remove('is-exiting');
-    void els.posterEmblemPrev.offsetWidth;
-    els.posterEmblemPrev.classList.add('is-exiting');
-  } else {
-    els.posterBgPrev.classList.remove('is-exiting');
-    els.posterBgPrev.replaceChildren();
-    els.posterEmblemPrev.classList.remove('is-exiting');
-    els.posterEmblemPrev.replaceChildren();
-  }
-
-  // Incoming full-container stage canvas + reveal transition
-  els.posterBgCurr.removeAttribute('data-reveal');
-  els.posterBgCurr.dataset.stage = nextStageId;
-  els.posterBgCurr.innerHTML = renderStageAtmosphere(nextStageId, 'curr');
-  void els.posterBgCurr.offsetWidth;
-  els.posterBgCurr.dataset.reveal = nextStageId;
-
-  els.posterEmblem.innerHTML = renderStageEmblem(nextStageId, 'curr');
-  state.activeStageId = nextStageId;
-  replayStageEntrance();
-
-  state.stageTransitionTimer = setTimeout(() => {
-    els.posterBgPrev.classList.remove('is-exiting');
-    els.posterBgPrev.replaceChildren();
-    els.posterEmblemPrev.classList.remove('is-exiting');
-    els.posterEmblemPrev.replaceChildren();
-    els.posterBgCurr.removeAttribute('data-reveal');
-  }, 860);
-}
-
-function getActiveStageId() {
-  if (state.stageOverride && state.stageOverride !== 'live' && STAGES[state.stageOverride]) {
+function getStageIdForDay(dayIndex) {
+  if (
+    dayIndex === state.selectedDayIndex
+    && state.stageOverride
+    && state.stageOverride !== 'live'
+    && STAGES[state.stageOverride]
+  ) {
     return state.stageOverride;
   }
   if (!state.weather) return 'loading';
-  const today = state.weather.daily?.[0];
-  return resolveStage({
-    weatherCode: state.weather.current.weatherCode,
-    isDay: state.weather.current.isDay,
-    localTimeIso: state.weather.current.timeIso,
-    sunriseIso: today?.sunriseIso,
-    sunsetIso: today?.sunsetIso,
-    windSpeed: state.weather.current.windSpeed,
-    windGusts: state.weather.current.windGusts,
+  const day = state.weather.daily?.[dayIndex];
+  if (dayIndex === 0) {
+    return resolveStage({
+      weatherCode: state.weather.current.weatherCode,
+      isDay: state.weather.current.isDay,
+      localTimeIso: state.weather.current.timeIso,
+      sunriseIso: day?.sunriseIso,
+      sunsetIso: day?.sunsetIso,
+      windSpeed: state.weather.current.windSpeed,
+      windGusts: state.weather.current.windGusts,
+    });
+  }
+  return resolveDayStage(day);
+}
+
+function getActiveStageId() {
+  return getStageIdForDay(state.selectedDayIndex);
+}
+
+function replaySlideEntrance(slide) {
+  clearTimeout(state.slideEnterTimers.get(slide));
+  slide.classList.remove('is-stage-entering');
+  requestAnimationFrame(() => {
+    slide.classList.add('is-stage-entering');
+    const timer = setTimeout(() => {
+      slide.classList.remove('is-stage-entering');
+    }, 650);
+    state.slideEnterTimers.set(slide, timer);
   });
+}
+
+function transitionSlideStage(slide, dayIndex, nextStageId, { immediate = false } = {}) {
+  const refs = slide._refs;
+  const prevStageId = slide.dataset.renderedStage || null;
+  clearTimeout(state.slideStageTimers.get(slide));
+
+  const currSlot = `day-${dayIndex}-curr`;
+  const prevSlot = `day-${dayIndex}-prev`;
+
+  if (immediate || !prevStageId || prevStageId === nextStageId || !STAGES[prevStageId]) {
+    refs.bgPrev.classList.remove('is-exiting');
+    refs.bgPrev.replaceChildren();
+    refs.emblemPrev.classList.remove('is-exiting');
+    refs.emblemPrev.replaceChildren();
+    refs.bgCurr.removeAttribute('data-reveal');
+    refs.bgCurr.dataset.stage = nextStageId;
+    refs.bgCurr.innerHTML = renderStageAtmosphere(nextStageId, currSlot);
+    refs.emblemCurr.innerHTML = renderStageEmblem(nextStageId, currSlot);
+    slide.dataset.renderedStage = nextStageId;
+    return;
+  }
+
+  // Outgoing stage buffer (only when switching between two distinct real stages on the visible card)
+  refs.bgPrev.dataset.stage = prevStageId;
+  refs.bgPrev.innerHTML = renderStageAtmosphere(prevStageId, prevSlot);
+  refs.bgPrev.classList.remove('is-exiting');
+  void refs.bgPrev.offsetWidth;
+  refs.bgPrev.classList.add('is-exiting');
+
+  refs.emblemPrev.innerHTML = renderStageEmblem(prevStageId, prevSlot);
+  refs.emblemPrev.classList.remove('is-exiting');
+  void refs.emblemPrev.offsetWidth;
+  refs.emblemPrev.classList.add('is-exiting');
+
+  refs.bgCurr.removeAttribute('data-reveal');
+  refs.bgCurr.dataset.stage = nextStageId;
+  refs.bgCurr.innerHTML = renderStageAtmosphere(nextStageId, currSlot);
+  void refs.bgCurr.offsetWidth;
+  refs.bgCurr.dataset.reveal = nextStageId;
+
+  refs.emblemCurr.innerHTML = renderStageEmblem(nextStageId, currSlot);
+  slide.dataset.renderedStage = nextStageId;
+  replaySlideEntrance(slide);
+
+  const timer = setTimeout(() => {
+    refs.bgPrev.classList.remove('is-exiting');
+    refs.bgPrev.replaceChildren();
+    refs.emblemPrev.classList.remove('is-exiting');
+    refs.emblemPrev.replaceChildren();
+    refs.bgCurr.removeAttribute('data-reveal');
+  }, 860);
+  state.slideStageTimers.set(slide, timer);
+}
+
+function createPosterSlideElement(dayIndex) {
+  const slide = document.createElement('article');
+  slide.className = 'poster-slide';
+  slide.setAttribute('role', 'group');
+  slide.setAttribute('aria-roledescription', 'slide');
+  slide.dataset.dayIndex = String(dayIndex);
+  slide.dataset.stage = 'loading';
+  slide.dataset.ink = 'light';
+  slide.dataset.layout = 'centered';
+
+  const stageLayers = document.createElement('div');
+  stageLayers.className = 'poster-stage-layers';
+  stageLayers.setAttribute('aria-hidden', 'true');
+
+  const bgPrev = document.createElement('div');
+  bgPrev.className = 'poster-stage-layer poster-stage-layer--prev';
+  bgPrev.dataset.stage = 'loading';
+
+  const bgCurr = document.createElement('div');
+  bgCurr.className = 'poster-stage-layer poster-stage-layer--curr';
+  bgCurr.dataset.stage = 'loading';
+
+  stageLayers.append(bgPrev, bgCurr);
+
+  const grain = document.createElement('div');
+  grain.className = 'poster-grain';
+  grain.setAttribute('aria-hidden', 'true');
+
+  const emblemStage = document.createElement('div');
+  emblemStage.className = 'poster-emblem-stage';
+  emblemStage.setAttribute('aria-hidden', 'true');
+
+  const emblemPrev = document.createElement('div');
+  emblemPrev.className = 'poster-emblem-slot poster-emblem-slot--prev';
+
+  const emblemCurr = document.createElement('div');
+  emblemCurr.className = 'poster-emblem-slot poster-emblem-slot--curr';
+
+  emblemStage.append(emblemPrev, emblemCurr);
+
+  const stageBlock = document.createElement('div');
+  stageBlock.className = 'poster-stage-block';
+
+  const titleEl = document.createElement('h2');
+  titleEl.className = 'poster-stage-title';
+
+  const kicker = document.createElement('span');
+  kicker.className = 'poster-stage-kicker';
+
+  const stageIndex = document.createElement('span');
+  stageIndex.className = 'stage-index';
+
+  const dayTag = document.createElement('span');
+  dayTag.className = 'poster-day-tag';
+
+  kicker.append(stageIndex, dayTag);
+
+  const stageLine1 = document.createElement('span');
+  stageLine1.className = 'stage-line stage-line--1';
+
+  const stageLine2 = document.createElement('span');
+  stageLine2.className = 'stage-line stage-line--2';
+
+  titleEl.append(kicker, stageLine1, stageLine2);
+
+  const metaRow = document.createElement('div');
+  metaRow.className = 'poster-meta-row';
+
+  const hexBtn = document.createElement('button');
+  hexBtn.type = 'button';
+  hexBtn.className = 'poster-hex-btn';
+  hexBtn.dataset.copyHex = '';
+  hexBtn.setAttribute('aria-label', 'Copiar código hexadecimal de la etapa');
+  const stageHex = document.createElement('span');
+  hexBtn.appendChild(stageHex);
+
+  const contrastBadge = document.createElement('span');
+  contrastBadge.className = 'poster-contrast-badge';
+  const contrastDot = document.createElement('span');
+  contrastDot.className = 'contrast-dot';
+  contrastDot.setAttribute('aria-hidden', 'true');
+  const stageContrast = document.createElement('span');
+  contrastBadge.append(contrastDot, stageContrast);
+
+  metaRow.append(hexBtn, contrastBadge);
+  stageBlock.append(titleEl, metaRow);
+
+  const readout = document.createElement('div');
+  readout.className = 'poster-readout';
+
+  const tempBlock = document.createElement('div');
+  tempBlock.className = 'poster-temp-block';
+
+  const temp = document.createElement('span');
+  temp.className = 'poster-temp';
+
+  const condition = document.createElement('p');
+  condition.className = 'poster-condition';
+
+  tempBlock.append(temp, condition);
+
+  const metrics = document.createElement('dl');
+  metrics.className = 'poster-metrics';
+
+  const m1Wrap = document.createElement('div');
+  m1Wrap.className = 'poster-metric-item';
+  const m1Label = document.createElement('dt');
+  const m1Value = document.createElement('dd');
+  m1Wrap.append(m1Label, m1Value);
+
+  const m2Wrap = document.createElement('div');
+  m2Wrap.className = 'poster-metric-item';
+  const m2Label = document.createElement('dt');
+  const m2Value = document.createElement('dd');
+  m2Wrap.append(m2Label, m2Value);
+
+  metrics.append(m1Wrap, m2Wrap);
+  readout.append(tempBlock, metrics);
+
+  slide.append(stageLayers, grain, emblemStage, stageBlock, readout);
+
+  slide._refs = {
+    bgPrev,
+    bgCurr,
+    emblemPrev,
+    emblemCurr,
+    stageIndex,
+    dayTag,
+    stageLine1,
+    stageLine2,
+    hexBtn,
+    stageHex,
+    stageContrast,
+    temp,
+    condition,
+    m1Label,
+    m1Value,
+    m2Label,
+    m2Value,
+  };
+
+  return slide;
+}
+
+function ensurePosterPool(daily) {
+  if (!els.posterTrack || !els.posterDayMarkers) return;
+  const sig = daily.map((d) => d.dateIso).join('|');
+  if (sig === state.renderedDaysSig && state.slideEls.length === daily.length) {
+    return;
+  }
+
+  for (const timer of state.slideStageTimers.values()) clearTimeout(timer);
+  for (const timer of state.slideEnterTimers.values()) clearTimeout(timer);
+  state.slideStageTimers.clear();
+  state.slideEnterTimers.clear();
+
+  const slideFrag = document.createDocumentFragment();
+  const markerFrag = document.createDocumentFragment();
+  const slides = [];
+  const markers = [];
+
+  for (let i = 0; i < daily.length; i += 1) {
+    const day = daily[i];
+    const slide = createPosterSlideElement(i);
+    slides.push(slide);
+    slideFrag.appendChild(slide);
+
+    const marker = document.createElement('button');
+    marker.type = 'button';
+    marker.className = 'poster-day-marker';
+    marker.dataset.dayMarker = String(i);
+    const labelText = day.fullDayLabel || day.dayLabel || `Día ${i + 1}`;
+    const dateText = day.dateLabel ? `, ${day.dateLabel}` : '';
+    marker.setAttribute('aria-label', `Ir a ${labelText}${dateText}`);
+    markers.push(marker);
+    markerFrag.appendChild(marker);
+  }
+
+  state.slideEls = slides;
+  state.markerEls = markers;
+  state.renderedDaysSig = sig;
+  els.posterTrack.replaceChildren(slideFrag);
+  els.posterDayMarkers.replaceChildren(markerFrag);
+}
+
+function updateSlideStates() {
+  for (let i = 0; i < state.slideEls.length; i += 1) {
+    const dist = Math.abs(i - state.visualDayIndex);
+    state.slideEls[i].dataset.slideState = dist === 0 ? 'active' : dist === 1 ? 'adjacent' : 'idle';
+  }
+}
+
+function populateSlideMetrics(refs, stageId, values) {
+  if (stageId === 'lluvia' || stageId === 'tormenta') {
+    refs.m1Label.textContent = 'Lluvia';
+    refs.m1Value.textContent = values.rainStr;
+    refs.m2Label.textContent = 'Viento';
+    refs.m2Value.textContent = values.windStr;
+  } else if (stageId === 'nieve') {
+    refs.m1Label.textContent = 'Precipitación';
+    refs.m1Value.textContent = values.rainStr;
+    refs.m2Label.textContent = values.feelsLabel;
+    refs.m2Value.textContent = values.feelsStr;
+  } else if (stageId === 'viento') {
+    refs.m1Label.textContent = 'Viento';
+    refs.m1Value.textContent = values.windStr;
+    refs.m2Label.textContent = 'Ráfagas';
+    refs.m2Value.textContent = values.gustStr;
+  } else if (stageId === 'despejado') {
+    refs.m1Label.textContent = 'Humedad';
+    refs.m1Value.textContent = values.humStr;
+    refs.m2Label.textContent = 'Visibilidad';
+    refs.m2Value.textContent = values.vis.label;
+  } else if (stageId === 'niebla') {
+    refs.m1Label.textContent = 'Visibilidad';
+    refs.m1Value.textContent = values.vis.detail;
+    refs.m2Label.textContent = 'Humedad';
+    refs.m2Value.textContent = values.humStr;
+  } else {
+    refs.m1Label.textContent = 'Viento';
+    refs.m1Value.textContent = values.windStr;
+    refs.m2Label.textContent = 'Humedad';
+    refs.m2Value.textContent = values.humStr;
+  }
+}
+
+function updatePosterSlide(slide, dayIndex, { immediate = false } = {}) {
+  const weather = state.weather;
+  const day = weather?.daily?.[dayIndex];
+  if (!weather || !day) return;
+
+  const refs = slide._refs;
+  const stageId = getStageIdForDay(dayIndex);
+  const stage = STAGES[stageId] || STAGES.amanecer;
+  const isPreview = dayIndex === state.selectedDayIndex && state.stageOverride !== 'live';
+  const dayCount = weather.daily.length;
+  const dayTitle = day.fullDayLabel || day.dayLabel || `Día ${dayIndex + 1}`;
+  const dayDate = day.dateLabel ? `, ${day.dateLabel}` : '';
+
+  slide.dataset.stage = stage.id;
+  slide.dataset.ink = stage.ink;
+  slide.dataset.layout = stage.layout;
+  slide.setAttribute('aria-label', `${dayIndex + 1} de ${dayCount}: ${dayTitle}${dayDate} — ${stage.titleLine1} ${stage.titleLine2}`);
+
+  const dist = Math.abs(dayIndex - state.visualDayIndex);
+  slide.dataset.slideState = dist === 0 ? 'active' : dist === 1 ? 'adjacent' : 'idle';
+
+  if (slide.dataset.renderedStage !== stage.id) {
+    transitionSlideStage(slide, dayIndex, stage.id, { immediate: immediate || dist > 0 });
+  }
+
+  refs.stageIndex.textContent = `${stage.index} /`;
+  refs.stageLine1.textContent = stage.titleLine1;
+  refs.stageLine2.textContent = stage.titleLine2;
+  if (!refs.hexBtn.classList.contains('is-copied')) {
+    refs.stageHex.textContent = stage.hex;
+  }
+  refs.stageContrast.textContent = stage.contrast;
+
+  if (dayIndex === 0) {
+    if (isPreview) {
+      refs.dayTag.textContent = 'HOY · VISTA PREVIA';
+    } else {
+      const liveDot = document.createElement('span');
+      liveDot.className = 'day-live-dot';
+      liveDot.setAttribute('aria-hidden', 'true');
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = day.dateLabel ? `HOY · ${day.dateLabel.toUpperCase()}` : 'HOY · EN VIVO';
+      refs.dayTag.replaceChildren(liveDot, labelSpan);
+    }
+
+    const { current } = weather;
+    const condLabel = describeWmoCode(current.weatherCode, current.isDay);
+    const localClock = formatClockTime(current.timeIso);
+    refs.temp.classList.remove('poster-temp--range');
+    refs.temp.removeAttribute('aria-label');
+    refs.temp.textContent = formatTemp(current.temp, state.unit);
+    refs.condition.textContent = `${condLabel} · ${localClock} h`;
+
+    populateSlideMetrics(refs, stage.id, {
+      rainStr: `${Math.round(current.precipProbability ?? day.precipProbMax ?? 0)}%`,
+      windStr: `${Math.round(current.windSpeed ?? 0)} km/h`,
+      gustStr: `${Math.round(current.windGusts ?? current.windSpeed ?? 0)} km/h`,
+      humStr: `${Math.round(current.humidity ?? 0)}%`,
+      vis: formatVisibility(current.visibilityMeters),
+      feelsLabel: 'Térmica',
+      feelsStr: formatTemp(current.feelsLike, state.unit),
+    });
+    return;
+  }
+
+  refs.dayTag.textContent = isPreview
+    ? `${dayTitle.toUpperCase()} · VISTA PREVIA`
+    : `${dayTitle.toUpperCase()}${day.dateLabel ? ` · ${day.dateLabel.toUpperCase()}` : ''}`;
+
+  const maxVal = convertTemp(day.tempMax, state.unit);
+  const minVal = convertTemp(day.tempMin, state.unit);
+  refs.temp.classList.add('poster-temp--range');
+  refs.temp.setAttribute(
+    'aria-label',
+    `Máxima ${maxVal !== null ? `${maxVal} grados` : 'sin dato'}, mínima ${minVal !== null ? `${minVal} grados` : 'sin dato'}`,
+  );
+
+  const maxSpan = document.createElement('span');
+  maxSpan.className = 'poster-temp-max';
+  maxSpan.textContent = maxVal !== null ? `${maxVal}°` : '--°';
+  const minSpan = document.createElement('span');
+  minSpan.className = 'poster-temp-min';
+  minSpan.textContent = minVal !== null ? ` / ${minVal}°${state.unit}` : ` / --°${state.unit}`;
+  refs.temp.replaceChildren(maxSpan, minSpan);
+
+  refs.condition.textContent = describeWmoCode(day.weatherCode, 1);
+
+  const windVal = Number(day.windMax);
+  const gustVal = Number(day.windGustsMax ?? day.windMax);
+  const humVal = Number(day.humidityAvg);
+  const feelsVal = Number.isFinite(Number(day.feelsLikeMax)) ? day.feelsLikeMax : day.tempMax;
+
+  populateSlideMetrics(refs, stage.id, {
+    rainStr: `${Math.round(day.precipProbMax ?? 0)}%`,
+    windStr: Number.isFinite(windVal) ? `${Math.round(windVal)} km/h` : '—',
+    gustStr: Number.isFinite(gustVal) ? `${Math.round(gustVal)} km/h` : '—',
+    humStr: Number.isFinite(humVal) ? `${Math.round(humVal)}%` : '—',
+    vis: formatVisibility(day.visibilityMeters),
+    feelsLabel: 'Máx. térmica',
+    feelsStr: formatTemp(feelsVal, state.unit),
+  });
+}
+
+function updateAllSlides({ immediate = false } = {}) {
+  for (let i = 0; i < state.slideEls.length; i += 1) {
+    updatePosterSlide(state.slideEls[i], i, { immediate });
+  }
+}
+
+function syncPosterChromeToDay(dayIndex) {
+  const weather = state.weather;
+  const day = weather?.daily?.[dayIndex];
+  const stageId = getStageIdForDay(dayIndex);
+  const stage = STAGES[stageId] || STAGES.amanecer;
+
+  if (els.poster) {
+    els.poster.dataset.stage = stage.id;
+    els.poster.dataset.ink = stage.ink;
+    els.poster.dataset.layout = stage.layout;
+    els.poster.dataset.motion = state.motionPaused ? 'paused' : 'running';
+    els.poster.setAttribute('aria-description', stage.ariaDesc);
+  }
+
+  if (els.metaThemeColor) {
+    els.metaThemeColor.setAttribute('content', stage.themeColor);
+  }
+
+  if (day) {
+    const dayLabel = day.fullDayLabel || day.dayLabel || 'Hoy';
+    if (els.stageHeading && state.location) {
+      els.stageHeading.textContent = `${state.location.name} · ${dayLabel} · ${stage.titleLine1} ${stage.titleLine2}`;
+    }
+    if (els.dayNavLabel) {
+      els.dayNavLabel.textContent = dayLabel;
+    }
+    if (els.dayNavDate) {
+      els.dayNavDate.textContent = day.dateLabel || '';
+    }
+    if (els.posterScrollCueLabel) {
+      els.posterScrollCueLabel.textContent = dayIndex === 0
+        ? 'Pronóstico completo'
+        : `Desglose · ${day.dayLabel}`;
+    }
+  }
+
+  for (let i = 0; i < state.markerEls.length; i += 1) {
+    const marker = state.markerEls[i];
+    if (i === dayIndex) {
+      marker.setAttribute('aria-current', 'true');
+    } else {
+      marker.removeAttribute('aria-current');
+    }
+  }
+}
+
+function updateDayNavControls(targetIdx) {
+  const dayCount = state.weather?.daily?.length || 0;
+  if (!els.dayPrevBtn || !els.dayNextBtn) return;
+
+  const atStart = targetIdx <= 0;
+  const atEnd = dayCount === 0 || targetIdx >= dayCount - 1;
+
+  if (atStart && document.activeElement === els.dayPrevBtn && !atEnd) {
+    els.dayNextBtn.focus();
+  } else if (atEnd && document.activeElement === els.dayNextBtn && !atStart) {
+    els.dayPrevBtn.focus();
+  }
+
+  els.dayPrevBtn.disabled = atStart;
+  els.dayNextBtn.disabled = atEnd;
+}
+
+function updateStageSwitcherChips() {
+  if (!els.stageSwitcherRow) return;
+  for (const btn of els.stageSwitcherRow.querySelectorAll('[data-stage-pick]')) {
+    const active = btn.dataset.stagePick === state.stageOverride;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+  const stage = STAGES[getActiveStageId()];
+  if (els.stagesSwitcherHint && stage) {
+    if (state.stageOverride !== 'live') {
+      els.stagesSwitcherHint.textContent = `Vista previa: Etapa ${stage.index} (${stage.shortLabel})`;
+    } else if (state.selectedDayIndex > 0) {
+      const day = state.weather?.daily?.[state.selectedDayIndex];
+      const dayName = day?.fullDayLabel || day?.dayLabel || `Día ${state.selectedDayIndex + 1}`;
+      els.stagesSwitcherHint.textContent = day?.dateLabel
+        ? `Sincronizado a ${dayName} (${day.dateLabel})`
+        : `Sincronizado a ${dayName}`;
+    } else {
+      els.stagesSwitcherHint.textContent = 'Sincronizado al clima real';
+    }
+  }
+}
+
+function updateDocumentTitle() {
+  const loc = state.location;
+  const weather = state.weather;
+  if (!loc) {
+    document.title = 'Moodtime · Estados del Tiempo · BRUSAN';
+    return;
+  }
+  if (!weather) {
+    document.title = `${loc.name} · Moodtime · BRUSAN`;
+    return;
+  }
+  const dayIdx = state.selectedDayIndex;
+  const day = weather.daily?.[dayIdx];
+  if (dayIdx === 0 || !day) {
+    const heroTemp = formatTemp(weather.current.temp, state.unit);
+    document.title = `${heroTemp} · ${loc.name} · Moodtime · BRUSAN`;
+  } else {
+    const maxTemp = formatTemp(day.tempMax, state.unit);
+    document.title = `${day.dayLabel} ${maxTemp} · ${loc.name} · Moodtime · BRUSAN`;
+  }
+}
+
+function announceSelectedDay(dayIndex) {
+  const weather = state.weather;
+  const day = weather?.daily?.[dayIndex];
+  if (!weather || !day) return;
+  state.lastAnnouncedDayIndex = dayIndex;
+
+  const title = day.fullDayLabel || day.dayLabel;
+  const datePart = day.dateLabel ? ` ${day.dateLabel}` : '';
+  if (dayIndex === 0) {
+    announcePolite(
+      `Mostrando Hoy${datePart}: ${formatTemp(weather.current.temp, state.unit)}, ${describeWmoCode(weather.current.weatherCode, weather.current.isDay)}.`,
+    );
+  } else {
+    announcePolite(
+      `Mostrando ${title}${datePart}: ${describeWmoCode(day.weatherCode, 1)}, mínima ${formatTemp(day.tempMin, state.unit)}, máxima ${formatTemp(day.tempMax, state.unit)}.`,
+    );
+  }
+}
+
+function syncDailySelectedRow() {
+  if (!els.dailyList) return;
+  const rows = els.dailyList.querySelectorAll('.daily-row');
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    const btn = row.querySelector('[data-daily-pick]');
+    const selected = i === state.selectedDayIndex;
+    row.classList.toggle('is-selected', selected);
+    if (btn) {
+      if (selected) {
+        btn.setAttribute('aria-current', 'true');
+      } else {
+        btn.removeAttribute('aria-current');
+      }
+    }
+  }
+}
+
+function renderSelectedDayWorkspace() {
+  const loc = state.location;
+  const weather = state.weather;
+  if (!weather || !loc) return;
+
+  const dayIdx = state.selectedDayIndex;
+  const day = weather.daily?.[dayIdx] || weather.daily?.[0];
+  const stage = STAGES[getStageIdForDay(dayIdx)] || STAGES.amanecer;
+  const isPreview = state.stageOverride !== 'live';
+  const { current, hourly, meta } = weather;
+
+  updateStageSwitcherChips();
+
+  // Editorial Brief + Back-to-today control
+  if (dayIdx === 0) {
+    const localClock = formatClockTime(current.timeIso);
+    els.briefStageTag.textContent = isPreview
+      ? `ETAPA ${stage.index} · VISTA PREVIA`
+      : `ETAPA ${stage.index} · EN VIVO`;
+    els.briefUpdated.textContent = `Hora local ${localClock} (${meta.timezoneAbbreviation || 'auto'})`;
+    if (els.backToTodayBtn) els.backToTodayBtn.hidden = true;
+    els.editorialBrief.textContent = buildEditorialBrief(current, day, state.unit);
+  } else {
+    const dayUpper = (day.fullDayLabel || day.dayLabel || '').toUpperCase();
+    const dateUpper = (day.dateLabel || '').toUpperCase();
+    els.briefStageTag.textContent = isPreview
+      ? `ETAPA ${stage.index} · ${dayUpper} · VISTA PREVIA`
+      : `ETAPA ${stage.index} · ${dayUpper}${dateUpper ? ` · ${dateUpper}` : ''}`;
+    els.briefUpdated.textContent = day.dateLabel ? `Pronóstico · ${day.dateLabel}` : 'Pronóstico diario';
+    if (els.backToTodayBtn) els.backToTodayBtn.hidden = false;
+    els.editorialBrief.textContent = buildDayEditorialBrief(day, state.unit);
+  }
+
+  // Hourly Timeline for selected day
+  if (els.hourlyHeading) {
+    const strongEl = document.createElement('strong');
+    if (dayIdx === 0) {
+      strongEl.textContent = 'horas';
+      els.hourlyHeading.replaceChildren('próximas ', strongEl);
+    } else {
+      strongEl.textContent = (day.fullDayLabel || day.dayLabel || 'día').toLowerCase();
+      els.hourlyHeading.replaceChildren('horas de ', strongEl);
+    }
+  }
+
+  const targetHourly = dayIdx === 0
+    ? hourly
+    : (Array.isArray(day?.hourly) ? day.hourly : []);
+  if (dayIdx === 0) {
+    els.hourlyMeta.textContent = `Próximas ${targetHourly.length}h`;
+  } else {
+    els.hourlyMeta.textContent = targetHourly.length > 0
+      ? `${day.dateLabel || day.dayLabel} · ${targetHourly.length}h`
+      : (day.dateLabel || 'Sin detalle horario');
+  }
+  renderHourly(targetHourly);
+  if (els.hourlyList) els.hourlyList.scrollLeft = 0;
+
+  // Highlight selected day in 7-day forecast list
+  syncDailySelectedRow();
+
+  // Atmosphere Grid for selected day
+  if (dayIdx === 0) {
+    const condLabel = describeWmoCode(current.weatherCode, current.isDay);
+    const windStr = `${Math.round(current.windSpeed ?? 0)} km/h`;
+    const humStr = `${Math.round(current.humidity ?? 0)}%`;
+    const rainStr = `${Math.round(current.precipProbability ?? day?.precipProbMax ?? 0)}%`;
+    const vis = formatVisibility(current.visibilityMeters);
+
+    els.atmosphereCoords.textContent = `${loc.lat.toFixed(2)}°, ${loc.lon.toFixed(2)}°`;
+    els.atmoFeels.textContent = formatTemp(current.feelsLike, state.unit);
+    els.atmoFeelsDetail.textContent = day
+      ? `Mín ${formatTemp(day.tempMin, state.unit)} · Máx ${formatTemp(day.tempMax, state.unit)}`
+      : condLabel;
+
+    els.atmoWind.textContent = `${windStr} ${formatWindDir(current.windDirection)}`;
+    els.atmoWindDetail.textContent = `Ráfagas hasta ${Math.round(current.windGusts ?? current.windSpeed ?? 0)} km/h`;
+
+    els.atmoHumidity.textContent = humStr;
+    els.atmoHumidityDetail.textContent = `Nubosidad ${Math.round(current.cloudCover ?? 0)}% · Lluvia ${rainStr}`;
+
+    const uvInfo = formatUvLevel(current.uvIndex);
+    els.atmoUv.textContent = `${uvInfo.value} · ${uvInfo.label}`;
+    els.atmoUvDetail.textContent = day?.uvMax != null ? `Pico diario UV ${Math.round(day.uvMax)}` : 'Sin pico diario';
+
+    els.atmoVisibility.textContent = vis.label;
+    els.atmoVisibilityDetail.textContent = `Alcance ${vis.detail}`;
+
+    const rise = day ? formatClockTime(day.sunriseIso) : '--:--';
+    const set = day ? formatClockTime(day.sunsetIso) : '--:--';
+    els.atmoSun.textContent = `${rise} / ${set}`;
+    els.atmoPressureDetail.textContent = `Presión ${Math.round(current.pressure ?? 0)} hPa`;
+    return;
+  }
+
+  const dayName = day.fullDayLabel || day.dayLabel;
+  els.atmosphereCoords.textContent = `${dayName}${day.dateLabel ? ` ${day.dateLabel}` : ''} · ${loc.lat.toFixed(2)}°, ${loc.lon.toFixed(2)}°`;
+
+  const hasFeelsRange = Number.isFinite(Number(day.feelsLikeMin)) && Number.isFinite(Number(day.feelsLikeMax));
+  const feelsMinVal = hasFeelsRange ? day.feelsLikeMin : day.tempMin;
+  const feelsMaxVal = hasFeelsRange ? day.feelsLikeMax : day.tempMax;
+  const minConverted = convertTemp(feelsMinVal, state.unit);
+  els.atmoFeels.textContent = `${minConverted !== null ? `${minConverted}°` : '--°'} / ${formatTemp(feelsMaxVal, state.unit)}`;
+  els.atmoFeelsDetail.textContent = `Real ${formatTemp(day.tempMin, state.unit)} · Máx ${formatTemp(day.tempMax, state.unit)}`;
+
+  const windDir = formatWindDir(day.windDirection);
+  const windMaxStr = Number.isFinite(Number(day.windMax)) ? `${Math.round(day.windMax)} km/h` : '—';
+  els.atmoWind.textContent = windDir !== '—' && windMaxStr !== '—' ? `${windMaxStr} ${windDir}` : windMaxStr;
+  const gustMax = day.windGustsMax ?? day.windMax;
+  els.atmoWindDetail.textContent = Number.isFinite(Number(gustMax))
+    ? `Ráfagas hasta ${Math.round(gustMax)} km/h`
+    : 'Sin dato de ráfagas';
+
+  els.atmoHumidity.textContent = Number.isFinite(Number(day.humidityAvg)) ? `${Math.round(day.humidityAvg)}%` : '—';
+  const cloudPart = Number.isFinite(Number(day.cloudCoverAvg)) ? `Nubosidad ${Math.round(day.cloudCoverAvg)}%` : 'Promedio diario';
+  const rainProb = Math.round(day.precipProbMax ?? 0);
+  const precipPart = Number.isFinite(Number(day.precipSum)) && day.precipSum >= 0.1
+    ? ` · ${Number(day.precipSum).toFixed(1)} mm`
+    : '';
+  els.atmoHumidityDetail.textContent = `${cloudPart} · Lluvia ${rainProb}%${precipPart}`;
+
+  const uvInfo = formatUvLevel(day.uvMax);
+  els.atmoUv.textContent = `${uvInfo.value} · ${uvInfo.label}`;
+  els.atmoUvDetail.textContent = day.uvMax != null ? `Pico diario UV ${Math.round(day.uvMax)}` : 'Sin pico diario';
+
+  const vis = formatVisibility(day.visibilityMeters);
+  els.atmoVisibility.textContent = vis.label;
+  els.atmoVisibilityDetail.textContent = vis.detail !== 'Sin dato' ? `Alcance ${vis.detail}` : 'Sin dato horario';
+
+  const rise = formatClockTime(day.sunriseIso);
+  const set = formatClockTime(day.sunsetIso);
+  els.atmoSun.textContent = `${rise} / ${set}`;
+  els.atmoPressureDetail.textContent = Number.isFinite(Number(day.pressureAvg))
+    ? `Presión media ${Math.round(day.pressureAvg)} hPa`
+    : 'Ciclo solar del día';
+}
+
+function getNearestTrackIndex() {
+  const slides = state.slideEls;
+  if (!els.posterTrack || slides.length === 0) return 0;
+  const scrollLeft = els.posterTrack.scrollLeft;
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < slides.length; i += 1) {
+    const dist = Math.abs(slides[i].offsetLeft - scrollLeft);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+function scrollTrackToDay(dayIndex, { instant = false } = {}) {
+  const targetSlide = state.slideEls[dayIndex];
+  if (!els.posterTrack || !targetSlide) return;
+
+  const targetLeft = targetSlide.offsetLeft;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const delta = Math.abs(els.posterTrack.scrollLeft - targetLeft);
+
+  if (delta <= 1) {
+    state.pendingDayIndex = null;
+    state.pendingScrollOrigin = null;
+    return;
+  }
+
+  if (instant || reducedMotion) {
+    state.pendingDayIndex = null;
+    state.pendingScrollOrigin = null;
+    state.isProgrammaticSnap = true;
+    els.posterTrack.scrollTo({ left: targetLeft, behavior: 'auto' });
+    requestAnimationFrame(() => {
+      state.isProgrammaticSnap = false;
+    });
+    return;
+  }
+
+  state.pendingDayIndex = dayIndex;
+  state.pendingScrollOrigin = els.posterTrack.scrollLeft;
+  state.pendingStartedAt = performance.now();
+  els.posterTrack.scrollTo({ left: targetLeft, behavior: 'smooth' });
+}
+
+function selectDay(index, { announce = true, instant = false } = {}) {
+  const dayCount = state.weather?.daily?.length || 0;
+  if (dayCount === 0) return;
+
+  const targetIdx = Math.max(0, Math.min(dayCount - 1, index));
+  const dayChanged = targetIdx !== state.selectedDayIndex;
+  const shouldClearOverride = dayChanged && state.stageOverride !== 'live';
+
+  state.selectedDayIndex = targetIdx;
+  state.visualDayIndex = targetIdx;
+
+  if (shouldClearOverride) {
+    state.stageOverride = 'live';
+    updateAllSlides({ immediate: true });
+  } else {
+    updateSlideStates();
+  }
+
+  syncPosterChromeToDay(targetIdx);
+  updateDayNavControls(targetIdx);
+  renderSelectedDayWorkspace();
+  updateDocumentTitle();
+  scrollTrackToDay(targetIdx, { instant });
+
+  if (announce && (dayChanged || targetIdx !== state.lastAnnouncedDayIndex)) {
+    announceSelectedDay(targetIdx);
+  }
+}
+
+function handleTrackSettled() {
+  if (state.isProgrammaticSnap || !els.posterTrack || state.slideEls.length === 0) return;
+
+  if (
+    state.pendingDayIndex !== null
+    && state.pendingScrollOrigin !== null
+    && performance.now() - state.pendingStartedAt < 120
+    && Math.abs(els.posterTrack.scrollLeft - state.pendingScrollOrigin) <= 1
+  ) {
+    return;
+  }
+
+  const settledIdx = getNearestTrackIndex();
+  state.pendingDayIndex = null;
+  state.pendingScrollOrigin = null;
+
+  if (settledIdx !== state.visualDayIndex) {
+    state.visualDayIndex = settledIdx;
+    updateSlideStates();
+    syncPosterChromeToDay(settledIdx);
+  }
+
+  if (settledIdx !== state.selectedDayIndex) {
+    state.selectedDayIndex = settledIdx;
+    if (state.stageOverride !== 'live') {
+      state.stageOverride = 'live';
+      updateAllSlides({ immediate: true });
+    }
+    updateDayNavControls(settledIdx);
+    renderSelectedDayWorkspace();
+    updateDocumentTitle();
+    announceSelectedDay(settledIdx);
+  } else {
+    updateDayNavControls(settledIdx);
+    if (settledIdx !== state.lastAnnouncedDayIndex) {
+      announceSelectedDay(settledIdx);
+    }
+  }
+}
+
+function initPosterCarousel() {
+  if (!els.posterTrack) return;
+
+  const supportsScrollEnd = 'onscrollend' in window;
+
+  els.posterTrack.addEventListener('scroll', () => {
+    if (state.isProgrammaticSnap) return;
+
+    if (state.pendingDayIndex === null) {
+      if (state.trackScrollRaf === null) {
+        state.trackScrollRaf = requestAnimationFrame(() => {
+          state.trackScrollRaf = null;
+          if (state.pendingDayIndex !== null || state.isProgrammaticSnap) return;
+          const nearestIdx = getNearestTrackIndex();
+          if (nearestIdx !== state.visualDayIndex) {
+            state.visualDayIndex = nearestIdx;
+            updateSlideStates();
+            syncPosterChromeToDay(nearestIdx);
+          }
+        });
+      }
+    }
+
+    if (!supportsScrollEnd) {
+      clearTimeout(state.trackSettleTimer);
+      state.trackSettleTimer = setTimeout(handleTrackSettled, 140);
+    }
+  }, { passive: true });
+
+  if (supportsScrollEnd) {
+    els.posterTrack.addEventListener('scrollend', handleTrackSettled);
+  }
+
+  els.posterTrack.addEventListener('keydown', (e) => {
+    if (e.target !== els.posterTrack) return;
+    const dayCount = state.weather?.daily?.length || 0;
+    if (dayCount <= 1) return;
+
+    const baseIdx = state.pendingDayIndex ?? state.selectedDayIndex;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      selectDay(baseIdx + 1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      selectDay(baseIdx - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      selectDay(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      selectDay(dayCount - 1);
+    }
+  });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    let prevWidth = els.posterTrack.clientWidth;
+    state.trackResizeObserver = new ResizeObserver(() => {
+      const width = els.posterTrack.clientWidth;
+      if (!width || width === prevWidth) return;
+      prevWidth = width;
+      const targetSlide = state.slideEls[state.selectedDayIndex];
+      if (!targetSlide) return;
+      state.isProgrammaticSnap = true;
+      state.pendingDayIndex = null;
+      state.pendingScrollOrigin = null;
+      els.posterTrack.scrollTo({ left: targetSlide.offsetLeft, behavior: 'auto' });
+      requestAnimationFrame(() => {
+        state.isProgrammaticSnap = false;
+      });
+    });
+    state.trackResizeObserver.observe(els.posterTrack);
+
+    const bottomBar = els.poster?.querySelector('.poster-bottom-bar');
+    if (bottomBar) {
+      const bottomObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const height = Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+          if (height > 0) {
+            els.poster.style.setProperty('--poster-bottom-reserve', `${height}px`);
+          }
+        }
+      });
+      bottomObserver.observe(bottomBar);
+    }
+  }
 }
 
 function renderAll({ immediate = false } = {}) {
   const loc = state.location;
   const weather = state.weather;
-  const stageId = getActiveStageId();
-  const isPreview = state.stageOverride !== 'live';
 
   // Location labels
   if (loc) {
@@ -374,146 +1215,36 @@ function renderAll({ immediate = false } = {}) {
 
   // Unit toggle
   els.unitToggleLabel.textContent = `°${state.unit}`;
-
-  // Update stage chips
-  for (const btn of els.stageSwitcherRow.querySelectorAll('[data-stage-pick]')) {
-    const active = btn.dataset.stagePick === state.stageOverride;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  }
-
-  if (stageId === 'loading') {
-    document.title = loc ? `${loc.name} · Moodtime · BRUSAN` : 'Moodtime · Estados del Tiempo · BRUSAN';
-    return;
-  }
-
-  const stage = STAGES[stageId] || STAGES.amanecer;
-  if (state.isLoading) {
-    setPosterLoading(false, { instant: immediate });
-  }
-
-  // Poster Stage Identity
-  const stageChanged = state.activeStageId !== stage.id;
-  els.poster.dataset.stage = stage.id;
-  els.poster.dataset.ink = stage.ink;
-  els.poster.dataset.layout = stage.layout;
-  els.poster.dataset.motion = state.motionPaused ? 'paused' : 'running';
-  els.poster.setAttribute('aria-description', stage.ariaDesc);
-
-  if (els.metaThemeColor) {
-    els.metaThemeColor.setAttribute('content', stage.themeColor);
-  }
-
-  if (stageChanged) {
-    transitionPosterStage(stage.id, { immediate });
-  }
-
-  els.stageIndex.textContent = `${stage.index} /`;
-  els.stageLine1.textContent = stage.titleLine1;
-  els.stageLine2.textContent = stage.titleLine2;
-  els.stageHex.textContent = stage.hex;
-  els.stageContrastText.textContent = stage.contrast;
-
-  if (isPreview) {
-    els.stagesSwitcherHint.textContent = `Vista previa: Etapa ${stage.index} (${stage.shortLabel})`;
-    els.briefStageTag.textContent = `ETAPA ${stage.index} · VISTA PREVIA`;
-  } else {
-    els.stagesSwitcherHint.textContent = 'Sincronizado al clima real';
-    els.briefStageTag.textContent = `ETAPA ${stage.index} · EN VIVO`;
-  }
+  updateStageSwitcherChips();
 
   if (!weather) {
-    els.posterTemp.textContent = `--°${state.unit}`;
-    els.posterCondition.textContent = 'Cargando datos…';
-    document.title = loc ? `${loc.name} · Moodtime · BRUSAN` : 'Moodtime · Estados del Tiempo · BRUSAN';
+    updateDocumentTitle();
     return;
   }
 
-  const { current, daily, hourly, weekMin, weekMax, meta } = weather;
-  const today = daily[0];
-  const condLabel = describeWmoCode(current.weatherCode, current.isDay);
-  const localClock = formatClockTime(current.timeIso);
-  const heroTemp = formatTemp(current.temp, state.unit);
+  const daily = Array.isArray(weather.daily) ? weather.daily : [];
+  const maxDayIndex = Math.max(0, daily.length - 1);
+  if (state.selectedDayIndex > maxDayIndex) state.selectedDayIndex = 0;
+  if (state.visualDayIndex > maxDayIndex) state.visualDayIndex = state.selectedDayIndex;
 
-  els.posterTemp.textContent = heroTemp;
-  els.posterCondition.textContent = `${condLabel} · ${localClock} h`;
-  document.title = `${heroTemp} · ${loc.name} · Moodtime · BRUSAN`;
-
-  // Poster bottom metrics adapted per weather stage
-  const vis = formatVisibility(current.visibilityMeters);
-  const windStr = `${Math.round(current.windSpeed ?? 0)} km/h`;
-  const gustStr = `${Math.round(current.windGusts ?? current.windSpeed ?? 0)} km/h`;
-  const humStr = `${Math.round(current.humidity ?? 0)}%`;
-  const rainStr = `${Math.round(current.precipProbability ?? today?.precipProbMax ?? 0)}%`;
-  const feelsStr = formatTemp(current.feelsLike, state.unit);
-
-  if (stage.id === 'lluvia' || stage.id === 'tormenta') {
-    els.metric1Label.textContent = 'Lluvia';
-    els.metric1Value.textContent = rainStr;
-    els.metric2Label.textContent = 'Viento';
-    els.metric2Value.textContent = windStr;
-  } else if (stage.id === 'nieve') {
-    els.metric1Label.textContent = 'Precipitación';
-    els.metric1Value.textContent = rainStr;
-    els.metric2Label.textContent = 'Térmica';
-    els.metric2Value.textContent = feelsStr;
-  } else if (stage.id === 'viento') {
-    els.metric1Label.textContent = 'Viento';
-    els.metric1Value.textContent = windStr;
-    els.metric2Label.textContent = 'Ráfagas';
-    els.metric2Value.textContent = gustStr;
-  } else if (stage.id === 'despejado') {
-    els.metric1Label.textContent = 'Humedad';
-    els.metric1Value.textContent = humStr;
-    els.metric2Label.textContent = 'Visibilidad';
-    els.metric2Value.textContent = vis.label;
-  } else if (stage.id === 'niebla') {
-    els.metric1Label.textContent = 'Visibilidad';
-    els.metric1Value.textContent = vis.detail;
-    els.metric2Label.textContent = 'Humedad';
-    els.metric2Value.textContent = humStr;
-  } else {
-    els.metric1Label.textContent = 'Viento';
-    els.metric1Value.textContent = windStr;
-    els.metric2Label.textContent = 'Humedad';
-    els.metric2Value.textContent = humStr;
+  if (state.isLoading) {
+    setPosterLoading(false, { instant: immediate });
+  } else if (els.posterDayNav) {
+    els.posterDayNav.hidden = daily.length <= 1;
   }
 
-  // Editorial Brief
-  els.briefUpdated.textContent = `Hora local ${localClock} (${meta.timezoneAbbreviation || 'auto'})`;
-  els.editorialBrief.textContent = buildEditorialBrief(current, today, state.unit);
+  ensurePosterPool(daily);
+  updateAllSlides({ immediate });
+  syncPosterChromeToDay(state.visualDayIndex);
+  updateDayNavControls(state.selectedDayIndex);
+  scrollTrackToDay(state.selectedDayIndex, { instant: true });
 
-  // 24h Hourly Timeline
-  els.hourlyMeta.textContent = `Próximas ${hourly.length}h`;
-  renderHourly(hourly);
+  // 7-Day Forecast list (preserved in full; selection state synced inside)
+  renderDaily(daily, weather.weekMin, weather.weekMax);
 
-  // 7-Day Forecast
-  renderDaily(daily, weekMin, weekMax);
-
-  // Atmosphere Grid
-  els.atmosphereCoords.textContent = `${loc.lat.toFixed(2)}°, ${loc.lon.toFixed(2)}°`;
-  els.atmoFeels.textContent = formatTemp(current.feelsLike, state.unit);
-  els.atmoFeelsDetail.textContent = today
-    ? `Mín ${formatTemp(today.tempMin, state.unit)} · Máx ${formatTemp(today.tempMax, state.unit)}`
-    : condLabel;
-
-  els.atmoWind.textContent = `${windStr} ${formatWindDir(current.windDirection)}`;
-  els.atmoWindDetail.textContent = `Ráfagas hasta ${Math.round(current.windGusts ?? current.windSpeed ?? 0)} km/h`;
-
-  els.atmoHumidity.textContent = humStr;
-  els.atmoHumidityDetail.textContent = `Nubosidad ${Math.round(current.cloudCover ?? 0)}% · Lluvia ${rainStr}`;
-
-  const uvInfo = formatUvLevel(current.uvIndex);
-  els.atmoUv.textContent = `${uvInfo.value} · ${uvInfo.label}`;
-  els.atmoUvDetail.textContent = today?.uvMax != null ? `Pico diario UV ${Math.round(today.uvMax)}` : 'Sin pico diario';
-
-  els.atmoVisibility.textContent = vis.label;
-  els.atmoVisibilityDetail.textContent = `Alcance ${vis.detail}`;
-
-  const rise = today ? formatClockTime(today.sunriseIso) : '--:--';
-  const set = today ? formatClockTime(today.sunsetIso) : '--:--';
-  els.atmoSun.textContent = `${rise} / ${set}`;
-  els.atmoPressureDetail.textContent = `Presión ${Math.round(current.pressure ?? 0)} hPa`;
+  // Selected-day Editorial Brief, Hourly Timeline, and 6-Cell Atmosphere Grid
+  renderSelectedDayWorkspace();
+  updateDocumentTitle();
 
   state.hasRenderedOnce = true;
 }
@@ -549,6 +1280,22 @@ function initHourlyScrollHints() {
 
 function renderHourly(hourly) {
   const frag = document.createDocumentFragment();
+  if (!Array.isArray(hourly) || hourly.length === 0) {
+    const li = document.createElement('li');
+    li.className = 'hourly-item';
+    const timeEl = document.createElement('span');
+    timeEl.className = 'hourly-time';
+    timeEl.textContent = 'Sin detalle';
+    const noteEl = document.createElement('span');
+    noteEl.className = 'hourly-rain';
+    noteEl.textContent = 'Actualizá para ver horas';
+    li.append(timeEl, noteEl);
+    frag.appendChild(li);
+    els.hourlyList.replaceChildren(frag);
+    initHourlyScrollHints();
+    return;
+  }
+
   for (const item of hourly) {
     const li = document.createElement('li');
     li.className = item.isNow ? 'hourly-item is-now' : 'hourly-item';
@@ -579,9 +1326,20 @@ function renderDaily(daily, weekMin, weekMax) {
   const frag = document.createDocumentFragment();
   const span = Math.max(1, (weekMax ?? 30) - (weekMin ?? 0));
 
-  for (const day of daily) {
+  for (let i = 0; i < daily.length; i += 1) {
+    const day = daily[i];
+    const selected = i === state.selectedDayIndex;
+
     const li = document.createElement('li');
-    li.className = 'daily-row scroll-reveal';
+    li.className = selected ? 'daily-row scroll-reveal is-selected' : 'daily-row scroll-reveal';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'daily-row-btn';
+    btn.dataset.dailyPick = String(i);
+    if (selected) {
+      btn.setAttribute('aria-current', 'true');
+    }
 
     const dayCol = document.createElement('div');
     dayCol.className = 'daily-day';
@@ -623,7 +1381,8 @@ function renderDaily(daily, weekMin, weekMax) {
     maxEl.textContent = `${convertTemp(day.tempMax, state.unit)}°`;
 
     rangeGroup.append(minEl, track, maxEl);
-    li.append(dayCol, iconWrap, condEl, rangeGroup);
+    btn.append(dayCol, iconWrap, condEl, rangeGroup);
+    li.appendChild(btn);
     frag.appendChild(li);
   }
   els.dailyList.replaceChildren(frag);
@@ -637,6 +1396,11 @@ function applyResolvedWeather(
 ) {
   state.location = loc;
   state.weather = weather;
+  const maxDayIndex = Math.max(0, (weather?.daily?.length || 1) - 1);
+  if (state.selectedDayIndex > maxDayIndex) {
+    state.selectedDayIndex = 0;
+    state.visualDayIndex = 0;
+  }
   if (!skipCacheWrite) {
     saveCachedWeather(loc, weather);
   }
@@ -882,6 +1646,11 @@ async function detectUserLocation({ triggeredByUser = false } = {}) {
     if (state.locationRequestSeq !== requestSeq) return;
 
     state.retryLocation = geoLoc;
+    if (!savedNearCandidate || !isNearLocation(savedNearCandidate, geoLoc)) {
+      state.selectedDayIndex = 0;
+      state.visualDayIndex = 0;
+      state.stageOverride = 'live';
+    }
     saveLocation(geoLoc);
     if (triggeredByUser) {
       els.dialogGpsNote.textContent = `Ubicación detectada: ${geoLoc.name}`;
@@ -923,6 +1692,9 @@ async function refreshGeoInBackground(savedLoc) {
     });
     if (state.locationRequestSeq !== requestSeq) return;
     state.retryLocation = geoLoc;
+    state.selectedDayIndex = 0;
+    state.visualDayIndex = 0;
+    state.stageOverride = 'live';
     saveLocation(geoLoc);
     applyResolvedWeather(geoLoc, weather, { announce: false, clearBannerOnOk: true });
   } catch {
@@ -944,6 +1716,8 @@ function selectManualCity(city) {
   saveLocation(manualLoc);
   state.recents = addRecentCity(manualLoc);
   state.stageOverride = 'live';
+  state.selectedDayIndex = 0;
+  state.visualDayIndex = 0;
   renderCityLists();
   closeCityDialog();
   loadWeatherForLocation(manualLoc, { announce: true, clearBannerOnOk: true });
@@ -1083,7 +1857,8 @@ function installClosedByFallback(dialog) {
 
 function triggerTempUpdatePop() {
   clearTimeout(state.tempUpdateTimer);
-  const targets = [els.posterTemp, ...document.querySelectorAll('.atmo-value')].filter(Boolean);
+  const activeTemp = state.slideEls[state.selectedDayIndex]?._refs?.temp;
+  const targets = [activeTemp, ...document.querySelectorAll('.atmo-value')].filter(Boolean);
   for (const el of targets) {
     el.classList.remove('is-updating');
     void el.offsetWidth;
@@ -1135,6 +1910,38 @@ function bindEvents() {
   els.desktopGpsTrigger.addEventListener('click', () => detectUserLocation({ triggeredByUser: true }));
   els.dialogGpsBtn.addEventListener('click', () => detectUserLocation({ triggeredByUser: true }));
 
+  els.dayPrevBtn?.addEventListener('click', () => {
+    const baseIdx = state.pendingDayIndex ?? state.selectedDayIndex;
+    selectDay(baseIdx - 1);
+  });
+
+  els.dayNextBtn?.addEventListener('click', () => {
+    const baseIdx = state.pendingDayIndex ?? state.selectedDayIndex;
+    selectDay(baseIdx + 1);
+  });
+
+  els.posterDayMarkers?.addEventListener('click', (e) => {
+    const marker = e.target.closest('[data-day-marker]');
+    if (!marker) return;
+    const idx = Number(marker.dataset.dayMarker);
+    if (Number.isFinite(idx)) {
+      selectDay(idx);
+    }
+  });
+
+  els.dailyList?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-daily-pick]');
+    if (!btn) return;
+    const idx = Number(btn.dataset.dailyPick);
+    if (Number.isFinite(idx)) {
+      selectDay(idx);
+    }
+  });
+
+  els.backToTodayBtn?.addEventListener('click', () => {
+    selectDay(0);
+  });
+
   els.unitToggleBtn.addEventListener('click', () => {
     state.unit = state.unit === 'C' ? 'F' : 'C';
     saveUnit(state.unit);
@@ -1145,7 +1952,9 @@ function bindEvents() {
 
   if (els.moodtimeMarkBtn) {
     els.moodtimeMarkBtn.addEventListener('click', () => {
-      if (state.stageOverride !== 'live') {
+      if (state.selectedDayIndex !== 0) {
+        selectDay(0, { announce: true });
+      } else if (state.stageOverride !== 'live') {
         state.stageOverride = 'live';
         renderAll();
         const active = STAGES[getActiveStageId()];
@@ -1194,21 +2003,28 @@ function bindEvents() {
     });
   }
 
-  let hexResetTimer = null;
-  els.posterHexBtn.addEventListener('click', async () => {
-    const active = STAGES[getActiveStageId()];
-    const hex = active?.hex || els.stageHex.textContent;
+  const hexResetTimers = new WeakMap();
+  els.posterTrack?.addEventListener('click', async (e) => {
+    const hexBtn = e.target.closest('[data-copy-hex]');
+    if (!hexBtn) return;
+    const slide = hexBtn.closest('.poster-slide');
+    const dayIdx = Number(slide?.dataset.dayIndex ?? state.selectedDayIndex);
+    const active = STAGES[getStageIdForDay(dayIdx)];
+    const hexSpan = slide?._refs?.stageHex || hexBtn.querySelector('span');
+    const hex = active?.hex || hexSpan?.textContent || '';
+    if (!hex) return;
     try {
       await navigator.clipboard.writeText(hex);
-      clearTimeout(hexResetTimer);
-      els.stageHex.textContent = `Copiado ${hex}`;
-      els.posterHexBtn.classList.add('is-copied');
+      clearTimeout(hexResetTimers.get(hexBtn));
+      if (hexSpan) hexSpan.textContent = `Copiado ${hex}`;
+      hexBtn.classList.add('is-copied');
       announcePolite(`Color ${hex} copiado al portapapeles`);
-      hexResetTimer = setTimeout(() => {
-        els.posterHexBtn.classList.remove('is-copied');
-        const current = STAGES[getActiveStageId()];
-        if (current) els.stageHex.textContent = current.hex;
+      const timer = setTimeout(() => {
+        hexBtn.classList.remove('is-copied');
+        const current = STAGES[getStageIdForDay(dayIdx)];
+        if (current && hexSpan) hexSpan.textContent = current.hex;
       }, 1500);
+      hexResetTimers.set(hexBtn, timer);
     } catch {
       announcePolite(`Hexadecimal de la etapa: ${hex}`);
     }
@@ -1444,6 +2260,7 @@ async function initDailyQuote() {
 function init() {
   cacheElements();
   bindEvents();
+  initPosterCarousel();
   initDailyQuote();
   initPosterParallax();
   initInstallFlow();
