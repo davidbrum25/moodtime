@@ -14,13 +14,13 @@ import {
   formatVisibility,
   formatUvLevel,
   formatClockTime,
-} from './stages.js?v=8';
+} from './stages.js?v=9';
 
 import {
   fetchWeather,
   searchCities,
   reverseGeocode,
-} from './weather-api.js?v=8';
+} from './weather-api.js?v=9';
 
 import {
   DEFAULT_CITY,
@@ -37,7 +37,7 @@ import {
   saveUnit,
   formatLocationSubtitle,
   requestBrowserPosition,
-} from './location.js?v=8';
+} from './location.js?v=9';
 
 const state = {
   location: null,
@@ -1884,7 +1884,7 @@ function bindEvents() {
   });
   els.cityDialogClose.addEventListener('click', closeCityDialog);
 
-  const desktopSwitcherMedia = window.matchMedia('(min-width: 960px)');
+  const desktopSwitcherMedia = window.matchMedia('(min-width: 960px) and (min-height: 541px)');
   desktopSwitcherMedia.addEventListener?.('change', (e) => {
     if (!e.matches && state.stageOverride !== 'live') {
       state.stageOverride = 'live';

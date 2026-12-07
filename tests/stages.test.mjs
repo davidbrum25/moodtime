@@ -222,7 +222,7 @@ test('PWA manifest, icons, service worker, and headers satisfy Android Chrome in
   const sw = fs.readFileSync(path.join(REPO_ROOT, 'sw.js'), 'utf8');
   assert.match(sw, /addEventListener\(\s*['"]fetch['"]/, 'sw.js must register a fetch listener for WebAPK');
   assert.match(sw, /paper-tooth\.png/, 'sw.js must precache paper-tooth.png');
-  assert.match(sw, /moodtime-shell-v8/, 'sw.js must be bumped to moodtime-shell-v8');
+  assert.match(sw, /moodtime-shell-v9/, 'sw.js must be bumped to moodtime-shell-v9');
 
   const texPath = path.join(REPO_ROOT, 'assets/textures/paper-tooth.png');
   assert.ok(fs.existsSync(texPath), 'paper-tooth.png missing on disk');
@@ -301,8 +301,8 @@ test('HTML uses neutral loading splash, preconnect hint, and CSS hides stage swi
   assert.match(html, /<link rel="preconnect" href="https:\/\/api\.open-meteo\.com" crossorigin>/, 'HTML must preconnect Open-Meteo');
   assert.match(html, /<link rel="canonical" href="https:\/\/brusan\.ar\/moodtime\/">/, 'HTML must declare canonical brusan.ar/moodtime/');
   assert.match(html, /<meta property="og:image" content="https:\/\/brusan\.ar\/assets\/og\/moodtime\.jpg">/, 'HTML must declare og:image');
-  assert.match(html, /href="\.\/styles\.css\?v=8"/, 'HTML must use versioned relative ./styles.css?v=8');
-  assert.match(html, /src="\.\/js\/app\.js\?v=8"/, 'HTML must use versioned relative ./js/app.js?v=8');
+  assert.match(html, /href="\.\/styles\.css\?v=9"/, 'HTML must use versioned relative ./styles.css?v=9');
+  assert.match(html, /src="\.\/js\/app\.js\?v=9"/, 'HTML must use versioned relative ./js/app.js?v=9');
   assert.match(html, /id="moodtime-quote-text"/, 'HTML must keep daily quote block');
 
   const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
@@ -549,4 +549,24 @@ test('HTML, ESM imports, and Service Worker shell assets share a single locked c
       `sw.js SHELL_PATHS must precache ${shellAsset}?v=${v}`,
     );
   }
+});
+
+test('CSS defines dedicated mobile landscape poster layout with safe-area padding and split readout override', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  assert.match(
+    css,
+    /@media\s*\(orientation:\s*landscape\)\s*and\s*\(max-height:\s*540px\)\s*and\s*\(max-width:\s*1024px\)/,
+    'CSS must define mobile landscape media query covering phones up to 1024px wide and 540px tall',
+  );
+  assert.match(
+    css,
+    /grid-template-areas:\s*"stage emblem readout";/,
+    'CSS mobile landscape must arrange poster slide into 3-zone grid "stage emblem readout"',
+  );
+  assert.match(css, /safe-area-inset-left/, 'CSS mobile landscape must account for horizontal safe-area insets');
+  assert.match(
+    css,
+    /\.poster-readout,\s*\.poster-slide\[data-layout="split"\]\s*\.poster-readout\s*\{[\s\S]*grid-area:\s*readout;/,
+    'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
+  );
 });

@@ -327,6 +327,33 @@
     }
   }
 
+  @media (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) {
+    .site-topbar {
+      display: none;
+    }
+
+    .mood-shell {
+      padding-block: 0 2.5rem;
+    }
+
+    .mood-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      padding-inline: 0;
+    }
+
+    .poster-column {
+      position: static;
+      top: auto;
+    }
+
+    .workspace-column {
+      padding-inline: max(var(--gutter), env(safe-area-inset-left, 0px)) max(var(--gutter), env(safe-area-inset-right, 0px));
+      padding-block-start: 1.5rem;
+      gap: 2rem;
+    }
+  }
+
   .site-footer {
     border-top: 2px solid #1C1916;
     padding-block: 1.75rem max(2.25rem, env(safe-area-inset-bottom));
@@ -2568,6 +2595,211 @@
       gap: 0.75rem;
     }
   }
+
+  @media (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) {
+    .poster-carousel {
+      gap: 0;
+    }
+
+    .mood-poster {
+      min-block-size: max(15.5rem, calc(100svh - 3rem - env(safe-area-inset-bottom, 0px)));
+      border: 0;
+      box-shadow: none;
+    }
+
+    .mood-poster[data-loading="true"] {
+      min-block-size: 100svh;
+    }
+
+    .poster-loader {
+      gap: 0.75rem;
+      padding: 1rem max(1.5rem, env(safe-area-inset-right, 0px)) 1rem max(1.5rem, env(safe-area-inset-left, 0px));
+    }
+
+    .poster-loader-isotype {
+      width: 2.35rem;
+    }
+
+    .poster-top {
+      align-items: center;
+      padding: max(0.55rem, env(safe-area-inset-top, 0px)) max(1.15rem, env(safe-area-inset-right, 0px)) 0 max(1.15rem, env(safe-area-inset-left, 0px));
+    }
+
+    .poster-city-pill {
+      max-width: min(22rem, 58vw);
+    }
+
+    .poster-gps-btn {
+      display: inline-flex;
+    }
+
+    .poster-brand-mark {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.45rem;
+      min-block-size: var(--tap);
+      padding: 0.25rem 0.35rem;
+    }
+
+    .moodtime-isotype {
+      width: 1.4rem;
+    }
+
+    .poster-slide {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) clamp(6.25rem, 18vw, 10.5rem) minmax(0, 1fr);
+      grid-template-areas: "stage emblem readout";
+      align-items: center;
+      align-content: center;
+      column-gap: clamp(0.85rem, 2.2vw, 1.85rem);
+      row-gap: 0;
+      padding-inline: max(1.15rem, env(safe-area-inset-left, 0px)) max(1.15rem, env(safe-area-inset-right, 0px));
+      padding-block-start: calc(max(0.55rem, env(safe-area-inset-top, 0px)) + 3.15rem);
+      padding-block-end: calc(var(--poster-bottom-reserve, 3.4rem) + 0.35rem);
+    }
+
+    .poster-emblem-stage {
+      grid-area: emblem;
+      min-block-size: 0;
+      margin-block: 0;
+      width: 100%;
+      align-self: center;
+      justify-self: center;
+    }
+
+    .emblem-svg {
+      width: auto;
+      max-width: 100%;
+      height: clamp(4.75rem, 27svh, 7.5rem);
+    }
+
+    .poster-stage-block {
+      grid-area: stage;
+      gap: 0.45rem;
+      min-width: 0;
+    }
+
+    .poster-stage-title {
+      font-size: clamp(1.55rem, 0.7rem + 2.5vw, 2.65rem);
+      line-height: 0.94;
+    }
+
+    .poster-stage-kicker {
+      margin-block-end: 0.22em;
+      gap: 0.5rem;
+    }
+
+    .poster-day-tag {
+      font-size: 0.6875rem;
+      letter-spacing: 0.12em;
+      white-space: nowrap;
+    }
+
+    .poster-meta-row {
+      flex-wrap: wrap;
+      gap: 0.25rem 0.75rem;
+      padding-block: 0.45rem 0;
+      border-top: 1px solid var(--poster-divider);
+      border-bottom: 0;
+      font-size: 0.75rem;
+    }
+
+    .poster-hex-btn {
+      padding-block: 0.15rem;
+    }
+
+    .poster-readout,
+    .poster-slide[data-layout="split"] .poster-readout {
+      grid-area: readout;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      text-align: end;
+      gap: 0.45rem;
+      padding-block-start: 0;
+      min-width: 0;
+    }
+
+    .poster-temp-block,
+    .poster-slide[data-layout="split"] .poster-temp-block {
+      text-align: end;
+    }
+
+    .poster-temp {
+      font-size: clamp(2.2rem, 1.15rem + 2.8vw, 3.45rem);
+    }
+
+    .poster-temp--range {
+      font-size: clamp(1.75rem, 0.95rem + 2.2vw, 2.85rem);
+    }
+
+    .poster-condition {
+      margin-block-start: 0.2rem;
+      font-size: var(--step--1);
+      line-height: 1.3;
+    }
+
+    .poster-metrics,
+    .poster-slide[data-layout="split"] .poster-metrics {
+      align-items: flex-end;
+      text-align: end;
+      gap: 0.15rem;
+      padding-block-end: 0;
+      font-size: 0.78rem;
+      line-height: 1.35;
+    }
+
+    .poster-metric-item {
+      justify-content: flex-end;
+    }
+
+    .poster-bottom-bar {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 0.5rem;
+      padding: 0 max(1.15rem, env(safe-area-inset-right, 0px)) 0.55rem max(1.15rem, env(safe-area-inset-left, 0px));
+    }
+
+    .poster-scroll-cue {
+      display: inline-flex;
+    }
+
+    .poster-scroll-cue,
+    .poster-install-btn {
+      padding: 0.35rem 0.95rem;
+      font-size: 0.6875rem;
+      letter-spacing: 0.09em;
+    }
+
+    .poster-day-nav {
+      padding: 0.25rem max(1.15rem, env(safe-area-inset-right, 0px)) max(0.25rem, env(safe-area-inset-bottom, 0px)) max(1.15rem, env(safe-area-inset-left, 0px));
+      border-inline: 0;
+      min-block-size: calc(3rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .poster-day-nav-center {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .poster-day-arrow {
+      min-inline-size: 2.35rem;
+      min-block-size: 2.35rem;
+    }
+
+    .poster-day-marker {
+      min-inline-size: 1.85rem;
+      min-block-size: 2.35rem;
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) and (pointer: coarse) {
+    .poster-day-arrow {
+      display: none;
+    }
+  }
 }
 
 @layer components {
@@ -3670,6 +3902,22 @@
     padding: 0.75rem 0;
     font-size: var(--step-sm);
     color: var(--color-text-muted);
+  }
+
+  @media (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) {
+    .stages-switcher {
+      display: none;
+    }
+
+    .city-dialog {
+      max-block-size: 92dvh;
+    }
+
+    .city-dialog-head,
+    .city-dialog-gps-row,
+    .city-search-box {
+      padding: 0.7rem 1.15rem;
+    }
   }
 }
 

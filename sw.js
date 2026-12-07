@@ -1,15 +1,15 @@
 const CACHE_PREFIX = 'moodtime-shell-';
-const CACHE_NAME = 'moodtime-shell-v8';
+const CACHE_NAME = 'moodtime-shell-v9';
 const NAV_TIMEOUT_MS = 1200;
 
 const SHELL_PATHS = [
   './',
   './index.html',
-  './styles.css?v=8',
-  './js/app.js?v=8',
-  './js/stages.js?v=8',
-  './js/location.js?v=8',
-  './js/weather-api.js?v=8',
+  './styles.css?v=9',
+  './js/app.js?v=9',
+  './js/stages.js?v=9',
+  './js/location.js?v=9',
+  './js/weather-api.js?v=9',
   './manifest.webmanifest',
   './assets/branding/brusan_logo_blanco.svg',
   './assets/branding/moodtime_isotipo.svg',
