@@ -570,3 +570,53 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
 });
+
+test('CSS and JS pause adjacent slides at rest and auto-pause offscreen or hidden posters independently of manual motion toggle', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(
+    css,
+    /\.mood-poster\[data-auto-paused="true"\]\s+\.emblem-svg[\s\S]*animation-play-state:\s*paused\s*!important;/,
+    'CSS must pause poster animations when data-auto-paused="true"',
+  );
+  assert.match(
+    css,
+    /\.poster-track:not\(\[data-track-scrolling="true"\]\)\s+\.poster-slide\[data-slide-state="adjacent"\]\s+\.emblem-svg[\s\S]*animation-play-state:\s*paused\s*!important;/,
+    'CSS must pause adjacent slide animations whenever poster-track is not actively scrolling',
+  );
+
+  assert.match(appJs, /els\.posterTrack\.dataset\.trackScrolling\s*=\s*'true'/, 'js/app.js must set data-track-scrolling="true" on active carousel scroll');
+  assert.match(appJs, /delete\s+els\.posterTrack\.dataset\.trackScrolling/, 'js/app.js must clear data-track-scrolling when settled');
+  assert.match(appJs, /document\.addEventListener\(\s*'visibilitychange'/, 'js/app.js must listen to document visibilitychange');
+  assert.match(appJs, /new\s+IntersectionObserver\([\s\S]*observe\(els\.poster\)/, 'js/app.js must observe els.poster with IntersectionObserver');
+  assert.match(appJs, /els\.poster\.dataset\.autoPaused\s*=\s*'true'/, 'js/app.js must set data-auto-paused="true" on .mood-poster');
+  assert.match(appJs, /delete\s+els\.poster\.dataset\.autoPaused/, 'js/app.js must clear data-auto-paused when visible');
+});
+
+test('CSS uses compositor-only windArcFlow keyframes, single-pass emblem drop-shadows, and SVG stages avoid filter primitives', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const stagesJs = fs.readFileSync(path.join(REPO_ROOT, 'js/stages.js'), 'utf8');
+
+  assert.doesNotMatch(css, /stroke-dashoffset/, 'styles.css must not animate or declare stroke-dashoffset keyframes');
+
+  const windArcMatch = css.match(/@keyframes\s+windArcFlow\s*\{([\s\S]*?)\n\s*\}/);
+  assert.ok(windArcMatch, 'styles.css must define @keyframes windArcFlow');
+  assert.match(windArcMatch[1], /transform:/, 'windArcFlow must animate transform');
+  assert.match(windArcMatch[1], /opacity:/, 'windArcFlow must animate opacity');
+  assert.doesNotMatch(windArcMatch[1], /stroke-dashoffset/, 'windArcFlow must not animate stroke-dashoffset');
+
+  const emblemFilterBlocks = [...css.matchAll(/\.emblem-svg--[^{]+\{[^}]*filter:\s*([^;]+);/g)];
+  assert.ok(emblemFilterBlocks.length > 0, 'expected emblem filter rules in styles.css');
+  for (const [, filterValue] of emblemFilterBlocks) {
+    const passes = filterValue.match(/drop-shadow\(/g) || [];
+    assert.ok(passes.length <= 1, `Emblem filter rule must not stack multiple drop-shadow() passes: ${filterValue.trim()}`);
+  }
+
+  assert.doesNotMatch(stagesJs, /<feGaussianBlur\b/, 'js/stages.js must not contain <feGaussianBlur> primitives');
+  assert.doesNotMatch(stagesJs, /<feDropShadow\b/, 'js/stages.js must not contain <feDropShadow> primitives');
+  for (const id of STAGES_ORDER) {
+    const emb = renderStageEmblem(id, 'curr');
+    assert.doesNotMatch(emb, /<feGaussianBlur|<feDropShadow/, `Stage ${id} emblem must not render SVG blur/drop-shadow filters`);
+  }
+});
