@@ -570,3 +570,36 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
 });
+
+test('_headers enforces strict Content-Security-Policy with default-src self, script-src self, and required API origins', () => {
+  const headersContent = fs.readFileSync(HEADERS_PATH, 'utf8');
+  assert.match(headersContent, /Strict-Transport-Security:\s*max-age=31536000; includeSubDomains; preload/);
+  assert.match(headersContent, /X-Content-Type-Options:\s*nosniff/);
+  assert.match(headersContent, /X-Frame-Options:\s*DENY/);
+  assert.match(headersContent, /Referrer-Policy:\s*strict-origin-when-cross-origin/);
+  assert.match(headersContent, /Permissions-Policy:\s*camera=\(\), geolocation=\(self\)/);
+
+  const cspMatch = headersContent.match(/^\s*Content-Security-Policy:\s*(.+)$/m);
+  assert.ok(cspMatch, '_headers must define Content-Security-Policy under /*');
+  const csp = cspMatch[1].trim();
+
+  assert.match(csp, /(?:^|;\s*)default-src 'self'(?:;|$)/);
+  assert.match(csp, /(?:^|;\s*)script-src 'self'(?:;|$)/);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  assert.match(csp, /style-src 'self' 'unsafe-inline' https:\/\/fonts\.googleapis\.com/);
+  assert.match(csp, /font-src 'self' https:\/\/fonts\.gstatic\.com/);
+  assert.match(csp, /img-src 'self' data: blob:/);
+  for (const origin of [
+    'https://api.open-meteo.com',
+    'https://geocoding-api.open-meteo.com',
+    'https://api.bigdatacloud.net',
+    'https://nominatim.openstreetmap.org',
+    'https://brusan.ar',
+  ]) {
+    assert.ok(csp.includes(origin), `CSP connect-src must include ${origin}`);
+  }
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /base-uri 'self'/);
+  assert.match(csp, /upgrade-insecure-requests/);
+});
