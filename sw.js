@@ -1,15 +1,15 @@
 const CACHE_PREFIX = 'moodtime-shell-';
-const CACHE_NAME = 'moodtime-shell-v9';
-const NAV_TIMEOUT_MS = 1200;
+const CACHE_NAME = 'moodtime-shell-v10';
+const CACHE_VERSION = CACHE_NAME.slice(`${CACHE_PREFIX}v`.length);
 
 const SHELL_PATHS = [
   './',
   './index.html',
-  './styles.css?v=9',
-  './js/app.js?v=9',
-  './js/stages.js?v=9',
-  './js/location.js?v=9',
-  './js/weather-api.js?v=9',
+  './styles.css?v=10',
+  './js/app.js?v=10',
+  './js/stages.js?v=10',
+  './js/location.js?v=10',
+  './js/weather-api.js?v=10',
   './manifest.webmanifest',
   './assets/branding/brusan_logo_blanco.svg',
   './assets/branding/moodtime_isotipo.svg',
@@ -23,6 +23,11 @@ const SHELL_PATHS = [
 
 function getShellUrls() {
   return SHELL_PATHS.map((path) => new URL(path, self.registration.scope).href);
+}
+
+function isVersionedShellAsset(request) {
+  const url = new URL(request.url);
+  return url.searchParams.get('v') === CACHE_VERSION;
 }
 
 self.addEventListener('install', (event) => {
@@ -64,11 +69,7 @@ async function handleNavigation(request, event) {
 
   if (cachedFallback) {
     event.waitUntil(networkPromise.catch(() => null));
-    const fastNetwork = await Promise.race([
-      networkPromise.then((res) => (res && res.ok ? res : null)).catch(() => null),
-      new Promise((resolve) => setTimeout(() => resolve(null), NAV_TIMEOUT_MS)),
-    ]);
-    return fastNetwork || cachedFallback;
+    return cachedFallback;
   }
 
   try {
@@ -81,6 +82,10 @@ async function handleNavigation(request, event) {
 async function handleStaticAsset(request, event) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(request);
+
+  if (cached && isVersionedShellAsset(request)) {
+    return cached;
+  }
 
   const networkPromise = fetch(request).then((response) => {
     if (response && response.ok && response.type === 'basic') {

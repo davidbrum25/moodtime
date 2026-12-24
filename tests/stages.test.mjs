@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -222,7 +223,7 @@ test('PWA manifest, icons, service worker, and headers satisfy Android Chrome in
   const sw = fs.readFileSync(path.join(REPO_ROOT, 'sw.js'), 'utf8');
   assert.match(sw, /addEventListener\(\s*['"]fetch['"]/, 'sw.js must register a fetch listener for WebAPK');
   assert.match(sw, /paper-tooth\.png/, 'sw.js must precache paper-tooth.png');
-  assert.match(sw, /moodtime-shell-v9/, 'sw.js must be bumped to moodtime-shell-v9');
+  assert.match(sw, /moodtime-shell-v10/, 'sw.js must be bumped to moodtime-shell-v10');
 
   const texPath = path.join(REPO_ROOT, 'assets/textures/paper-tooth.png');
   assert.ok(fs.existsSync(texPath), 'paper-tooth.png missing on disk');
@@ -230,9 +231,9 @@ test('PWA manifest, icons, service worker, and headers satisfy Android Chrome in
 
   const headers = fs.readFileSync(HEADERS_PATH, 'utf8');
   assert.match(headers, /\/manifest\.webmanifest[\s\S]*application\/manifest\+json/);
-  assert.match(headers, /\/sw\.js[\s\S]*no-cache/);
-  assert.match(headers, /\/styles\.css[\s\S]*max-age=0,\s*must-revalidate/);
-  assert.match(headers, /\/js\/\*[\s\S]*max-age=0,\s*must-revalidate/);
+  assert.match(headers, /\/sw\.js[\s\S]*no-cache,\s*must-revalidate/);
+  assert.match(headers, /\/styles\.css[\s\S]*public,\s*max-age=31536000,\s*immutable/);
+  assert.match(headers, /\/js\/\*[\s\S]*public,\s*max-age=31536000,\s*immutable/);
   assert.match(headers, /Permissions-Policy:[\s\S]*geolocation=\(self\)/);
   assert.match(headers, /X-Robots-Tag:\s*noindex,\s*nofollow/);
 });
@@ -301,8 +302,8 @@ test('HTML uses neutral loading splash, preconnect hint, and CSS hides stage swi
   assert.match(html, /<link rel="preconnect" href="https:\/\/api\.open-meteo\.com" crossorigin>/, 'HTML must preconnect Open-Meteo');
   assert.match(html, /<link rel="canonical" href="https:\/\/brusan\.ar\/moodtime\/">/, 'HTML must declare canonical brusan.ar/moodtime/');
   assert.match(html, /<meta property="og:image" content="https:\/\/brusan\.ar\/assets\/og\/moodtime\.jpg">/, 'HTML must declare og:image');
-  assert.match(html, /href="\.\/styles\.css\?v=9"/, 'HTML must use versioned relative ./styles.css?v=9');
-  assert.match(html, /src="\.\/js\/app\.js\?v=9"/, 'HTML must use versioned relative ./js/app.js?v=9');
+  assert.match(html, /href="\.\/styles\.css\?v=10"/, 'HTML must use versioned relative ./styles.css?v=10');
+  assert.match(html, /src="\.\/js\/app\.js\?v=10"/, 'HTML must use versioned relative ./js/app.js?v=10');
   assert.match(html, /id="moodtime-quote-text"/, 'HTML must keep daily quote block');
 
   const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
@@ -540,6 +541,11 @@ test('HTML, ESM imports, and Service Worker shell assets share a single locked c
 
   for (const mod of ['stages.js', 'weather-api.js', 'location.js']) {
     assert.match(appJs, new RegExp(`from '\\./${mod}\\?v=${v}'`), `js/app.js must import ./${mod}?v=${v}`);
+    assert.match(
+      html,
+      new RegExp(`<link\\s+rel="modulepreload"\\s+href="\\./js/${mod}\\?v=${v}">`),
+      `index.html must declare modulepreload for ./js/${mod}?v=${v}`,
+    );
   }
   assert.match(appJs, /updateViaCache:\s*'none'/, 'registerServiceWorker must set updateViaCache: none');
 
@@ -569,4 +575,149 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     /\.poster-readout,\s*\.poster-slide\[data-layout="split"\]\s*\.poster-readout\s*\{[\s\S]*grid-area:\s*readout;/,
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
+});
+
+test('HTML omits paper-tooth preload, loads trimmed Google Fonts asynchronously, and declares modulepreload hints', () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /rel="preload"[^>]*paper-tooth\.png/, 'index.html must not preload decorative paper-tooth.png');
+  assert.match(
+    html,
+    /<link\s+rel="stylesheet"\s+href="https:\/\/fonts\.googleapis\.com\/css2\?family=Outfit:wght@400;700;800&family=Plus\+Jakarta\+Sans:wght@300;400;500;600;700&display=swap"\s+media="print"\s+onload="this\.media='all'">/,
+    'index.html must load trimmed Google Fonts stylesheet asynchronously without render blocking',
+  );
+  assert.match(
+    html,
+    /<noscript><link\s+rel="stylesheet"\s+href="https:\/\/fonts\.googleapis\.com\/css2\?family=Outfit:wght@400;700;800&family=Plus\+Jakarta\+Sans:wght@300;400;500;600;700&display=swap"><\/noscript>/,
+    'index.html must provide a <noscript> fallback for Google Fonts',
+  );
+  assert.doesNotMatch(html, /Outfit:wght@[^"&]*(600|900)/, 'index.html must omit unused Outfit weights 600 and 900');
+
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  assert.match(css, /paper-tooth\.png/, 'styles.css must still reference paper-tooth.png');
+});
+
+test('Service Worker serves cached navigations immediately and skips background fetches for versioned shell assets', async () => {
+  const swSource = fs.readFileSync(path.join(REPO_ROOT, 'sw.js'), 'utf8');
+  assert.doesNotMatch(swSource, /NAV_TIMEOUT_MS/, 'sw.js must not race cached navigations against NAV_TIMEOUT_MS');
+
+  const swMatch = swSource.match(/CACHE_NAME\s*=\s*'moodtime-shell-v(\d+)'/);
+  assert.ok(swMatch);
+  const v = swMatch[1];
+
+  const scope = 'https://brusan.ar/moodtime/';
+  const cacheStore = new Map();
+  const makeResponse = (body, { ok = true, type = 'basic' } = {}) => ({
+    body,
+    ok,
+    type,
+    clone() {
+      return makeResponse(body, { ok, type });
+    },
+  });
+
+  const cachedIndex = makeResponse('cached-index-html');
+  const cachedAppJs = makeResponse('cached-app-js');
+  const cachedManifest = makeResponse('cached-manifest');
+  cacheStore.set(`${scope}index.html`, cachedIndex);
+  cacheStore.set(`${scope}js/app.js?v=${v}`, cachedAppJs);
+  cacheStore.set(`${scope}manifest.webmanifest`, cachedManifest);
+
+  const mockCache = {
+    async match(req, opts = {}) {
+      const url = typeof req === 'string' ? req : req.url;
+      if (cacheStore.has(url)) return cacheStore.get(url);
+      if (opts.ignoreSearch) {
+        const clean = url.split('?')[0];
+        if (cacheStore.has(clean)) return cacheStore.get(clean);
+      }
+      return undefined;
+    },
+    async put(req, res) {
+      const url = typeof req === 'string' ? req : req.url;
+      cacheStore.set(url, res);
+    },
+    async addAll() {},
+  };
+
+  const fetchCalls = [];
+  let resolveSlowNavFetch;
+  const mockFetch = (req) => {
+    const url = typeof req === 'string' ? req : req.url;
+    fetchCalls.push(url);
+    if (url === scope || url === `${scope}index.html`) {
+      return new Promise((resolve) => {
+        resolveSlowNavFetch = () => resolve(makeResponse('fresh-index-html'));
+      });
+    }
+    return Promise.resolve(makeResponse(`fresh:${url}`));
+  };
+
+  const listeners = new Map();
+  const sandbox = {
+    URL,
+    Response: { error: () => ({ error: true }) },
+    caches: {
+      async open() {
+        return mockCache;
+      },
+      async keys() {
+        return [];
+      },
+      async delete() {},
+    },
+    fetch: mockFetch,
+    self: {
+      registration: { scope },
+      addEventListener(type, fn) {
+        listeners.set(type, fn);
+      },
+      skipWaiting() {},
+      clients: { claim() {} },
+    },
+  };
+  vm.runInNewContext(swSource, sandbox);
+
+  const fetchListener = listeners.get('fetch');
+  assert.ok(fetchListener, 'sw.js must register a fetch event listener');
+
+  const dispatchFetch = (request) => {
+    let responsePromise = null;
+    const waitUntilPromises = [];
+    fetchListener({
+      request,
+      respondWith(p) {
+        responsePromise = p;
+      },
+      waitUntil(p) {
+        waitUntilPromises.push(p);
+      },
+    });
+    return { responsePromise, waitUntilPromises };
+  };
+
+  // 1. Cached navigation returns immediately even while network fetch is pending
+  const nav = dispatchFetch({ method: 'GET', mode: 'navigate', url: scope });
+  const navRes = await nav.responsePromise;
+  assert.equal(navRes.body, 'cached-index-html', 'cached navigation must return immediately without waiting on network');
+  assert.equal(nav.waitUntilPromises.length, 1, 'cached navigation must refresh index.html in the background via waitUntil');
+
+  resolveSlowNavFetch();
+  await Promise.all(nav.waitUntilPromises);
+  assert.equal(cacheStore.get(`${scope}index.html`).body, 'fresh-index-html', 'background refresh must update cached index.html');
+
+  // 2. Versioned shell asset hit serves cache-first with ZERO background network fetches
+  const fetchCountBeforeVersioned = fetchCalls.length;
+  const versioned = dispatchFetch({ method: 'GET', mode: 'cors', url: `${scope}js/app.js?v=${v}` });
+  const versionedRes = await versioned.responsePromise;
+  assert.equal(versionedRes.body, 'cached-app-js');
+  assert.equal(fetchCalls.length, fetchCountBeforeVersioned, 'versioned shell asset hit must not issue a background fetch');
+  assert.equal(versioned.waitUntilPromises.length, 0);
+
+  // 3. Unversioned static asset hit still revalidates in the background
+  const unversioned = dispatchFetch({ method: 'GET', mode: 'same-origin', url: `${scope}manifest.webmanifest` });
+  const unversionedRes = await unversioned.responsePromise;
+  assert.equal(unversionedRes.body, 'cached-manifest');
+  assert.equal(unversioned.waitUntilPromises.length, 1, 'unversioned static asset hit must revalidate in the background');
+  await Promise.all(unversioned.waitUntilPromises);
+  assert.equal(cacheStore.get(`${scope}manifest.webmanifest`).body, `fresh:${scope}manifest.webmanifest`);
 });
