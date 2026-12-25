@@ -627,3 +627,33 @@ test('app.js defers offscreen slide SVG mounting, hydrates on swipe/selectDay, a
   assert.match(appJs, /new IntersectionObserver\([\s\S]*?isPosterOffscreen\s*=\s*!entry\.isIntersecting/, 'app.js must observe poster viewport visibility');
   assert.match(appJs, /els\.poster\.dataset\.autoPaused\s*=\s*'true'/, 'app.js must toggle data-auto-paused="true" on .mood-poster');
 });
+
+test('Carousel slide sync marks inactive slides inert and aria-hidden while preserving focus on #poster-track', () => {
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(
+    appJs,
+    /function syncSlideInteractivity\(slide,\s*isActive\)\s*\{[\s\S]*?slide\.inert\s*=\s*false;[\s\S]*?slide\.removeAttribute\('aria-hidden'\);[\s\S]*?slide\.contains\(activeEl\)[\s\S]*?els\.posterTrack\?\.focus\(\{\s*preventScroll:\s*true\s*\}\);[\s\S]*?slide\.inert\s*=\s*true;[\s\S]*?slide\.setAttribute\('aria-hidden',\s*'true'\);/,
+    'syncSlideInteractivity must toggle inert/aria-hidden and move focus to #poster-track before inerting a focused slide',
+  );
+  assert.match(
+    appJs,
+    /function createPosterSlideElement\([\s\S]*?syncSlideInteractivity\(slide,\s*isActive\);/,
+    'createPosterSlideElement must initialize slide inertness and aria-hidden state',
+  );
+  assert.match(
+    appJs,
+    /function ensurePosterPool\(daily\)\s*\{[\s\S]*?createPosterSlideElement\(i,\s*\{\s*isActive:\s*i\s*===\s*state\.visualDayIndex\s*\}\)/,
+    'ensurePosterPool must pass active status for each slide based on state.visualDayIndex',
+  );
+  assert.match(
+    appJs,
+    /function updateSlideStates\(\)\s*\{[\s\S]*?syncSlideInteractivity\(slide,\s*dist\s*===\s*0\);/,
+    'updateSlideStates must synchronize slide inertness and aria-hidden state',
+  );
+  assert.match(
+    appJs,
+    /function updatePosterSlide\([\s\S]*?syncSlideInteractivity\(slide,\s*dist\s*===\s*0\);/,
+    'updatePosterSlide must synchronize slide inertness and aria-hidden state',
+  );
+});
