@@ -69,10 +69,13 @@ const state = {
   searchTimer: null,
   lastGeoFailedReason: null,
   banner: null,
+  lastBannerAnnouncement: '',
   hasRenderedOnce: false,
   motionPaused: false,
   scrollObserver: null,
   hourlyHintsObserver: null,
+  hourlyScrollRaf: null,
+  hourlyResizeObserver: null,
   tempUpdateTimer: null,
   deferredInstallPrompt: null,
 };
@@ -129,6 +132,8 @@ function cacheElements() {
 
   els.hourlyHeading = document.getElementById('hourly-heading');
   els.hourlyMeta = document.getElementById('hourly-meta');
+  els.hourlyPrevBtn = document.getElementById('hourly-prev-btn');
+  els.hourlyNextBtn = document.getElementById('hourly-next-btn');
   els.hourlyList = document.getElementById('hourly-list');
   els.dailyList = document.getElementById('daily-list');
 
@@ -204,6 +209,7 @@ function setBanner(banner) {
 }
 
 async function hideStatusBanner() {
+  state.lastBannerAnnouncement = '';
   if (els.statusBanner.hidden) return;
   if (!canTransitionDisplay()) {
     els.statusBanner.setAttribute('data-closing', '');
@@ -229,10 +235,14 @@ function renderBanner() {
     return;
   }
 
+  const wasHidden = els.statusBanner.hidden;
+  const message = banner.message || '';
+  const tone = banner.tone || 'info';
+
   els.statusBanner.removeAttribute('data-closing');
   els.statusBanner.hidden = false;
-  els.statusBanner.dataset.tone = banner.tone || 'info';
-  els.statusBannerMsg.textContent = banner.message;
+  els.statusBanner.dataset.tone = tone;
+  els.statusBannerMsg.textContent = message;
   els.statusBannerActions.replaceChildren();
 
   for (const act of banner.actions || []) {
@@ -242,6 +252,15 @@ function renderBanner() {
     btn.textContent = act.label;
     btn.addEventListener('click', act.onClick);
     els.statusBannerActions.appendChild(btn);
+  }
+
+  if (message && (wasHidden || message !== state.lastBannerAnnouncement)) {
+    state.lastBannerAnnouncement = message;
+    if (tone === 'error') {
+      announceAlert(message);
+    } else if (wasHidden) {
+      announcePolite(message);
+    }
   }
 }
 
@@ -912,7 +931,10 @@ function renderSelectedDayWorkspace() {
       : (day.dateLabel || 'Sin detalle horario');
   }
   renderHourly(targetHourly);
-  if (els.hourlyList) els.hourlyList.scrollLeft = 0;
+  if (els.hourlyList) {
+    els.hourlyList.scrollLeft = 0;
+    updateHourlyScrollControls();
+  }
 
   // Highlight selected day in 7-day forecast list
   syncDailySelectedRow();
@@ -1249,8 +1271,45 @@ function renderAll({ immediate = false } = {}) {
   state.hasRenderedOnce = true;
 }
 
+function updateHourlyScrollControls() {
+  const list = els.hourlyList;
+  if (!list) return;
+  const maxScroll = Math.max(0, list.scrollWidth - list.clientWidth);
+  const atStart = list.scrollLeft <= 2;
+  const atEnd = maxScroll <= 2 || list.scrollLeft >= maxScroll - 2;
+  if (els.hourlyPrevBtn) {
+    els.hourlyPrevBtn.disabled = atStart;
+  }
+  if (els.hourlyNextBtn) {
+    els.hourlyNextBtn.disabled = atEnd;
+  }
+}
+
+function scheduleHourlyScrollControlsUpdate() {
+  if (state.hourlyScrollRaf !== null) return;
+  state.hourlyScrollRaf = requestAnimationFrame(() => {
+    state.hourlyScrollRaf = null;
+    updateHourlyScrollControls();
+  });
+}
+
+function scrollHourlyBy(direction) {
+  const list = els.hourlyList;
+  if (!list) return;
+  const step = Math.max(1, Math.round(list.clientWidth * 0.8));
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  list.scrollBy({
+    left: direction * step,
+    behavior: prefersReduced ? 'auto' : 'smooth',
+  });
+}
+
 function initHourlyScrollHints() {
-  if (!els.hourlyList || typeof IntersectionObserver === 'undefined') return;
+  if (!els.hourlyList) return;
+  updateHourlyScrollControls();
+  requestAnimationFrame(updateHourlyScrollControls);
+
+  if (typeof IntersectionObserver === 'undefined') return;
   if (typeof CSS !== 'undefined' && CSS.supports('animation-timeline', 'scroll(self inline)')) return;
 
   if (state.hourlyHintsObserver) {
@@ -1281,24 +1340,24 @@ function initHourlyScrollHints() {
 function renderHourly(hourly) {
   const frag = document.createDocumentFragment();
   if (!Array.isArray(hourly) || hourly.length === 0) {
-    const li = document.createElement('li');
-    li.className = 'hourly-item';
+    const itemEl = document.createElement('div');
+    itemEl.className = 'hourly-item';
     const timeEl = document.createElement('span');
     timeEl.className = 'hourly-time';
     timeEl.textContent = 'Sin detalle';
     const noteEl = document.createElement('span');
     noteEl.className = 'hourly-rain';
     noteEl.textContent = 'Actualizá para ver horas';
-    li.append(timeEl, noteEl);
-    frag.appendChild(li);
+    itemEl.append(timeEl, noteEl);
+    frag.appendChild(itemEl);
     els.hourlyList.replaceChildren(frag);
     initHourlyScrollHints();
     return;
   }
 
   for (const item of hourly) {
-    const li = document.createElement('li');
-    li.className = item.isNow ? 'hourly-item is-now' : 'hourly-item';
+    const itemEl = document.createElement('div');
+    itemEl.className = item.isNow ? 'hourly-item is-now' : 'hourly-item';
 
     const timeEl = document.createElement('span');
     timeEl.className = 'hourly-time';
@@ -1306,6 +1365,10 @@ function renderHourly(hourly) {
 
     const iconWrap = document.createElement('span');
     iconWrap.innerHTML = renderMiniIcon(item.weatherCode, item.isDay);
+
+    const condSr = document.createElement('span');
+    condSr.className = 'visually-hidden';
+    condSr.textContent = describeWmoCode(item.weatherCode, item.isDay);
 
     const tempEl = document.createElement('strong');
     tempEl.className = 'hourly-temp';
@@ -1315,8 +1378,8 @@ function renderHourly(hourly) {
     rainEl.className = 'hourly-rain';
     rainEl.textContent = item.precipProb >= 15 ? `${item.precipProb}%` : '';
 
-    li.append(timeEl, iconWrap, tempEl, rainEl);
-    frag.appendChild(li);
+    itemEl.append(timeEl, iconWrap, condSr, tempEl, rainEl);
+    frag.appendChild(itemEl);
   }
   els.hourlyList.replaceChildren(frag);
   initHourlyScrollHints();
@@ -1455,7 +1518,6 @@ function handleWeatherFetchError(loc, err, { silent = false, retryFn = null } = 
       },
     ],
   });
-  announceAlert(`Error al consultar el clima de ${labelPlace}`);
 }
 
 async function fetchGeoWeatherAndLabel(pos, { signal, fallbackLoc = null, requestSeq } = {}) {
@@ -1787,16 +1849,20 @@ async function runCitySearch(query) {
 
   try {
     const results = await searchCities(trimmed, { signal: state.searchAbort.signal });
-    els.citySearchStatus.textContent = '';
     els.cityResultsWrap.hidden = false;
 
     if (results.length === 0) {
+      els.citySearchStatus.textContent = 'Sin coincidencias';
       const emptyLi = document.createElement('li');
       emptyLi.className = 'city-empty-note';
       emptyLi.textContent = `Sin coincidencias para "${trimmed}".`;
       els.cityResultsList.replaceChildren(emptyLi);
       return;
     }
+
+    els.citySearchStatus.textContent = results.length === 1
+      ? '1 resultado'
+      : `${results.length} resultados`;
 
     const frag = document.createDocumentFragment();
     for (const city of results) {
@@ -1941,6 +2007,16 @@ function bindEvents() {
   els.backToTodayBtn?.addEventListener('click', () => {
     selectDay(0);
   });
+
+  els.hourlyPrevBtn?.addEventListener('click', () => scrollHourlyBy(-1));
+  els.hourlyNextBtn?.addEventListener('click', () => scrollHourlyBy(1));
+  els.hourlyList?.addEventListener('scroll', scheduleHourlyScrollControlsUpdate, { passive: true });
+  els.hourlyList?.addEventListener('scrollend', updateHourlyScrollControls, { passive: true });
+  window.addEventListener('resize', scheduleHourlyScrollControlsUpdate, { passive: true });
+  if (els.hourlyList && typeof ResizeObserver !== 'undefined') {
+    state.hourlyResizeObserver = new ResizeObserver(scheduleHourlyScrollControlsUpdate);
+    state.hourlyResizeObserver.observe(els.hourlyList);
+  }
 
   els.unitToggleBtn.addEventListener('click', () => {
     state.unit = state.unit === 'C' ? 'F' : 'C';

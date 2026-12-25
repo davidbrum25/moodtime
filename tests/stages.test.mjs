@@ -570,3 +570,24 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
 });
+
+test('HTML, CSS, and JS provide accessible hourly scroll controls, weather icon labels, and live status regions', () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(html, /id="hourly-prev-btn"[\s\S]*aria-controls="hourly-list"/);
+  assert.match(html, /id="hourly-next-btn"[\s\S]*aria-controls="hourly-list"/);
+  assert.match(html, /id="hourly-list"[\s\S]*tabindex="0"[\s\S]*role="region"[\s\S]*aria-labelledby="hourly-heading"/);
+  assert.match(html, /id="status-banner"[\s\S]*role="status"[\s\S]*aria-live="polite"[\s\S]*aria-atomic="true"/);
+  assert.match(html, /id="city-search-status"[\s\S]*role="status"[\s\S]*aria-live="polite"[\s\S]*aria-atomic="true"/);
+
+  assert.match(css, /\.hourly-scroll-btn\s*\{[\s\S]*min-inline-size:\s*var\(--tap\);[\s\S]*min-block-size:\s*var\(--tap\);/);
+  assert.match(css, /@media\s*\(max-width:\s*560px\)\s*\{[\s\S]*\.daily-cond\s*\{[\s\S]*clip-path:\s*inset\(50%\);/);
+  assert.doesNotMatch(css, /@media\s*\(max-width:\s*560px\)\s*\{[\s\S]*\.daily-cond\s*\{\s*display:\s*none;/);
+
+  assert.match(appJs, /list\.scrollBy\(/);
+  assert.match(appJs, /describeWmoCode\(item\.weatherCode,\s*item\.isDay\)/);
+  assert.match(appJs, /els\.citySearchStatus\.textContent\s*=\s*'Sin coincidencias'/);
+  assert.match(appJs, /els\.citySearchStatus\.textContent\s*=\s*results\.length\s*===\s*1/);
+});
