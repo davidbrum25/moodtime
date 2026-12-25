@@ -570,3 +570,22 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
 });
+
+test('HTML and app.js synchronize button aria-labels with visible text for WCAG 2.2 SC 2.5.3', () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(html, /id="poster-city-trigger"\s+aria-label="Ubicación, cambiar ciudad"/);
+  assert.match(html, /id="desktop-city-trigger"\s+aria-label="Ubicación, Consultando…, elegir ciudad manualmente"/);
+  assert.match(html, /id="desktop-gps-trigger"\s+aria-label="Mi ubicación, detectar con GPS"/);
+  assert.match(html, /id="install-app-btn"\s+hidden\s+aria-label="Instalar app, Moodtime como aplicación"/);
+  assert.match(html, /id="unit-toggle-btn"\s+aria-label="°C, cambiar unidad de temperatura"/);
+
+  assert.match(appJs, /function formatButtonAriaLabel\(/);
+  assert.match(appJs, /els\.posterCityTrigger\?\.setAttribute\('aria-label',\s*formatButtonAriaLabel\(/);
+  assert.match(appJs, /els\.desktopCityTrigger\?\.setAttribute\(\s*'aria-label',\s*formatButtonAriaLabel\(/);
+  assert.match(appJs, /els\.unitToggleBtn\?\.setAttribute\('aria-label',\s*formatButtonAriaLabel\(/);
+  assert.match(appJs, /refs\.hexBtn\.setAttribute\('aria-label',\s*formatButtonAriaLabel\(stage\.hex,/);
+  assert.match(appJs, /state\.motionPaused \? 'Animar animaciones de la placa' : 'Pausar animaciones de la placa'/);
+});
+

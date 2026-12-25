@@ -162,6 +162,14 @@ function cacheElements() {
   els.srAlert = document.getElementById('sr-alert');
 }
 
+function formatButtonAriaLabel(visibleLabel, actionContext) {
+  const label = String(visibleLabel ?? '').trim();
+  const context = String(actionContext ?? '').trim();
+  if (!label) return context;
+  if (!context) return label;
+  return `${label}, ${context}`;
+}
+
 function announcePolite(message) {
   if (!els.srAnnouncer) return;
   els.srAnnouncer.textContent = '';
@@ -632,6 +640,7 @@ function updatePosterSlide(slide, dayIndex, { immediate = false } = {}) {
   refs.stageLine2.textContent = stage.titleLine2;
   if (!refs.hexBtn.classList.contains('is-copied')) {
     refs.stageHex.textContent = stage.hex;
+    refs.hexBtn.setAttribute('aria-label', formatButtonAriaLabel(stage.hex, 'copiar código hexadecimal de la etapa'));
   }
   refs.stageContrast.textContent = stage.contrast;
 
@@ -1202,19 +1211,32 @@ function renderAll({ immediate = false } = {}) {
 
   // Location labels
   if (loc) {
-    els.posterCityName.textContent = loc.name;
-    els.workspaceCityName.textContent = loc.name;
     const sub = formatLocationSubtitle(loc);
     const modeTag = loc.mode === 'geo' ? 'Ubicación actual' : loc.mode === 'fallback' ? 'Referencia' : 'Ciudad elegida';
-    els.workspaceCitySub.textContent = sub ? `${sub} · ${modeTag}` : modeTag;
+    const citySub = sub ? `${sub} · ${modeTag}` : modeTag;
+    els.posterCityName.textContent = loc.name;
+    els.workspaceCityName.textContent = loc.name;
+    els.workspaceCitySub.textContent = citySub;
+    els.posterCityTrigger?.setAttribute('aria-label', formatButtonAriaLabel(loc.name, 'cambiar ciudad'));
+    els.desktopCityTrigger?.setAttribute(
+      'aria-label',
+      formatButtonAriaLabel(`${loc.name}, ${citySub}`, 'elegir ciudad manualmente'),
+    );
   } else {
     els.posterCityName.textContent = 'Ubicación';
     els.workspaceCityName.textContent = 'Ubicación';
     els.workspaceCitySub.textContent = 'Detectando…';
+    els.posterCityTrigger?.setAttribute('aria-label', formatButtonAriaLabel('Ubicación', 'cambiar ciudad'));
+    els.desktopCityTrigger?.setAttribute(
+      'aria-label',
+      formatButtonAriaLabel('Ubicación, Detectando…', 'elegir ciudad manualmente'),
+    );
   }
 
   // Unit toggle
-  els.unitToggleLabel.textContent = `°${state.unit}`;
+  const unitLabel = `°${state.unit}`;
+  els.unitToggleLabel.textContent = unitLabel;
+  els.unitToggleBtn?.setAttribute('aria-label', formatButtonAriaLabel(unitLabel, 'cambiar unidad de temperatura'));
   updateStageSwitcherChips();
 
   if (!weather) {
@@ -1993,7 +2015,7 @@ function bindEvents() {
       els.motionToggleLabel.textContent = state.motionPaused ? 'Animar' : 'Pausar';
       els.motionToggleBtn.setAttribute(
         'aria-label',
-        state.motionPaused ? 'Reanudar animaciones de la placa' : 'Pausar animaciones de la placa',
+        state.motionPaused ? 'Animar animaciones de la placa' : 'Pausar animaciones de la placa',
       );
       if (state.motionPaused) {
         els.poster.style.setProperty('--poster-px', '0');
@@ -2016,13 +2038,18 @@ function bindEvents() {
     try {
       await navigator.clipboard.writeText(hex);
       clearTimeout(hexResetTimers.get(hexBtn));
-      if (hexSpan) hexSpan.textContent = `Copiado ${hex}`;
+      const copiedLabel = `Copiado ${hex}`;
+      if (hexSpan) hexSpan.textContent = copiedLabel;
+      hexBtn.setAttribute('aria-label', formatButtonAriaLabel(copiedLabel, 'código hexadecimal de la etapa'));
       hexBtn.classList.add('is-copied');
       announcePolite(`Color ${hex} copiado al portapapeles`);
       const timer = setTimeout(() => {
         hexBtn.classList.remove('is-copied');
         const current = STAGES[getStageIdForDay(dayIdx)];
-        if (current && hexSpan) hexSpan.textContent = current.hex;
+        if (current && hexSpan) {
+          hexSpan.textContent = current.hex;
+          hexBtn.setAttribute('aria-label', formatButtonAriaLabel(current.hex, 'copiar código hexadecimal de la etapa'));
+        }
       }, 1500);
       hexResetTimers.set(hexBtn, timer);
     } catch {
