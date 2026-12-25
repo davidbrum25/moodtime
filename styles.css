@@ -3375,6 +3375,11 @@
     transition: --fade-start 200ms var(--ease-out), --fade-end 200ms var(--ease-out);
   }
 
+  .hourly-strip:focus-visible {
+    outline: 2px solid var(--color-secondary);
+    outline-offset: 3px;
+  }
+
   .hourly-strip.more-start {
     --fade-start: var(--fade-size);
   }
@@ -3392,6 +3397,7 @@
   }
 
   .hourly-item {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -3584,12 +3590,21 @@
 
   @media (max-width: 560px) {
     .daily-row-btn {
+      position: relative;
       grid-template-columns: minmax(4.75rem, 6rem) 1.75rem minmax(0, 1fr);
       padding-inline: 0.9rem;
     }
 
     .daily-cond {
-      display: none;
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      white-space: nowrap;
     }
   }
 

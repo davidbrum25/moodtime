@@ -570,3 +570,51 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
 });
+
+test('HTML, CSS, and app.js make hourly strip focusable with icon labels and live status regions', () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(
+    html,
+    /<ol[^>]*id="hourly-list"[^>]*tabindex="0"[^>]*aria-labelledby="hourly-heading"/,
+    '#hourly-list must be focusable with aria-labelledby="hourly-heading" while preserving native <ol> list semantics',
+  );
+  assert.match(
+    html,
+    /<div[^>]*id="status-banner"[^>]*role="status"[^>]*aria-live="polite"[^>]*aria-atomic="true"/,
+    '#status-banner must expose polite status live region attributes',
+  );
+  assert.match(
+    html,
+    /<span[^>]*id="city-search-status"[^>]*role="status"[^>]*aria-live="polite"[^>]*aria-atomic="true"/,
+    '#city-search-status must expose status live region and aria-atomic="true"',
+  );
+
+  assert.match(
+    css,
+    /\.hourly-strip:focus-visible\s*\{[\s\S]*outline:/,
+    '.hourly-strip must define a visible :focus-visible outline',
+  );
+  const mobileDailyBlock = css.match(/@media\s*\(max-width:\s*560px\)\s*\{[\s\S]*?\.daily-cond\s*\{([^}]*)\}/);
+  assert.ok(mobileDailyBlock, 'CSS must define .daily-cond rules inside @media (max-width: 560px)');
+  assert.doesNotMatch(mobileDailyBlock[1], /display:\s*none/, '.daily-cond must not use display: none at <=560px');
+  assert.match(mobileDailyBlock[1], /clip-path:\s*inset\(50%\)/, '.daily-cond must use visually-hidden clipping at <=560px');
+
+  assert.match(
+    appJs,
+    /function renderHourly[\s\S]*visually-hidden[\s\S]*describeWmoCode\(item\.weatherCode,\s*item\.isDay\)/,
+    'renderHourly must append visually-hidden describeWmoCode text to each hourly item',
+  );
+  assert.match(
+    appJs,
+    /function renderBanner[\s\S]*announceAlert\(banner\.message\)/,
+    'renderBanner must route error banners through announceAlert',
+  );
+  assert.match(
+    appJs,
+    /function runCitySearch[\s\S]*Sin coincidencias[\s\S]*1 resultado[\s\S]*resultados/,
+    'runCitySearch must announce result counts and empty state in #city-search-status',
+  );
+});

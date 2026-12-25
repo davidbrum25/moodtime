@@ -218,6 +218,7 @@ async function hideStatusBanner() {
     els.statusBanner.removeAttribute('data-closing');
   }
   els.statusBanner.hidden = true;
+  els.statusBanner.setAttribute('aria-live', 'polite');
   els.statusBannerMsg.textContent = '';
   els.statusBannerActions.replaceChildren();
 }
@@ -229,9 +230,13 @@ function renderBanner() {
     return;
   }
 
+  const tone = banner.tone || 'info';
+  const isError = tone === 'error';
+
   els.statusBanner.removeAttribute('data-closing');
   els.statusBanner.hidden = false;
-  els.statusBanner.dataset.tone = banner.tone || 'info';
+  els.statusBanner.dataset.tone = tone;
+  els.statusBanner.setAttribute('aria-live', isError ? 'off' : 'polite');
   els.statusBannerMsg.textContent = banner.message;
   els.statusBannerActions.replaceChildren();
 
@@ -242,6 +247,10 @@ function renderBanner() {
     btn.textContent = act.label;
     btn.addEventListener('click', act.onClick);
     els.statusBannerActions.appendChild(btn);
+  }
+
+  if (isError) {
+    announceAlert(banner.message);
   }
 }
 
@@ -1307,6 +1316,10 @@ function renderHourly(hourly) {
     const iconWrap = document.createElement('span');
     iconWrap.innerHTML = renderMiniIcon(item.weatherCode, item.isDay);
 
+    const condEl = document.createElement('span');
+    condEl.className = 'visually-hidden';
+    condEl.textContent = describeWmoCode(item.weatherCode, item.isDay);
+
     const tempEl = document.createElement('strong');
     tempEl.className = 'hourly-temp';
     tempEl.textContent = `${convertTemp(item.temp, state.unit)}°`;
@@ -1315,7 +1328,7 @@ function renderHourly(hourly) {
     rainEl.className = 'hourly-rain';
     rainEl.textContent = item.precipProb >= 15 ? `${item.precipProb}%` : '';
 
-    li.append(timeEl, iconWrap, tempEl, rainEl);
+    li.append(timeEl, iconWrap, condEl, tempEl, rainEl);
     frag.appendChild(li);
   }
   els.hourlyList.replaceChildren(frag);
@@ -1455,7 +1468,6 @@ function handleWeatherFetchError(loc, err, { silent = false, retryFn = null } = 
       },
     ],
   });
-  announceAlert(`Error al consultar el clima de ${labelPlace}`);
 }
 
 async function fetchGeoWeatherAndLabel(pos, { signal, fallbackLoc = null, requestSeq } = {}) {
@@ -1787,10 +1799,10 @@ async function runCitySearch(query) {
 
   try {
     const results = await searchCities(trimmed, { signal: state.searchAbort.signal });
-    els.citySearchStatus.textContent = '';
     els.cityResultsWrap.hidden = false;
 
     if (results.length === 0) {
+      els.citySearchStatus.textContent = 'Sin coincidencias';
       const emptyLi = document.createElement('li');
       emptyLi.className = 'city-empty-note';
       emptyLi.textContent = `Sin coincidencias para "${trimmed}".`;
@@ -1798,6 +1810,9 @@ async function runCitySearch(query) {
       return;
     }
 
+    els.citySearchStatus.textContent = results.length === 1
+      ? '1 resultado'
+      : `${results.length} resultados`;
     const frag = document.createDocumentFragment();
     for (const city of results) {
       frag.appendChild(createCityListItem(city));

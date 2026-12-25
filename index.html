@@ -302,7 +302,7 @@
         </section>
 
         <!-- Non-blocking status / fallback / offline banner -->
-        <div class="status-banner" id="status-banner" hidden>
+        <div class="status-banner" id="status-banner" role="status" aria-live="polite" aria-atomic="true" hidden>
           <p class="status-banner-msg" id="status-banner-msg"></p>
           <div class="status-banner-actions" id="status-banner-actions"></div>
         </div>
@@ -382,7 +382,7 @@
             <h2 class="section-title" id="hourly-heading">próximas <strong>horas</strong></h2>
             <span class="section-meta" id="hourly-meta">Próximas 24h</span>
           </div>
-          <ol class="hourly-strip scroll-reveal" id="hourly-list"></ol>
+          <ol class="hourly-strip scroll-reveal" id="hourly-list" tabindex="0" aria-labelledby="hourly-heading"></ol>
         </section>
 
         <!-- 7-Day Editorial Forecast -->
@@ -492,7 +492,7 @@
             placeholder="Ej. Gualeguaychú, Buenos Aires, Bariloche, Madrid…"
             autofocus
           >
-          <span class="city-search-spinner" id="city-search-status" aria-live="polite"></span>
+          <span class="city-search-spinner" id="city-search-status" role="status" aria-live="polite" aria-atomic="true"></span>
         </div>
       </search>
 
