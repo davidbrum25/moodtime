@@ -1,15 +1,15 @@
 const CACHE_PREFIX = 'moodtime-shell-';
-const CACHE_NAME = 'moodtime-shell-v10';
-const CACHE_VERSION = CACHE_NAME.slice(`${CACHE_PREFIX}v`.length);
+const CACHE_NAME = 'moodtime-shell-dev';
+const HASHED_ASSET_RE = /^assets\/[^/]+\.[A-Za-z0-9_-]{8,}\.(?:js|css)$/;
 
 const SHELL_PATHS = [
   './',
   './index.html',
-  './styles.css?v=10',
-  './js/app.js?v=10',
-  './js/stages.js?v=10',
-  './js/location.js?v=10',
-  './js/weather-api.js?v=10',
+  './styles.css',
+  './js/app.js',
+  './js/stages.js',
+  './js/location.js',
+  './js/weather-api.js',
   './manifest.webmanifest',
   './assets/branding/brusan_logo_blanco.svg',
   './assets/branding/moodtime_isotipo.svg',
@@ -25,9 +25,14 @@ function getShellUrls() {
   return SHELL_PATHS.map((path) => new URL(path, self.registration.scope).href);
 }
 
-function isVersionedShellAsset(request) {
-  const url = new URL(request.url);
-  return url.searchParams.get('v') === CACHE_VERSION;
+function isHashedAsset(requestUrl) {
+  const url = new URL(requestUrl);
+  const scopeUrl = new URL(self.registration.scope);
+  if (url.origin !== scopeUrl.origin || !url.pathname.startsWith(scopeUrl.pathname)) {
+    return false;
+  }
+  const relPath = url.pathname.slice(scopeUrl.pathname.length);
+  return HASHED_ASSET_RE.test(relPath);
 }
 
 self.addEventListener('install', (event) => {
@@ -83,7 +88,7 @@ async function handleStaticAsset(request, event) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(request);
 
-  if (cached && isVersionedShellAsset(request)) {
+  if (cached && isHashedAsset(request.url)) {
     return cached;
   }
 
