@@ -1041,18 +1041,13 @@
     filter: none;
   }
 
-  /* Silhouette light projection (multi-layer exponential drop-shadow directly from each emitter) */
+  /* Silhouette light projection (single-pass drop-shadow per emitter for lower GPU cost) */
   .emblem-svg--amanecer .emblem-sun-rise {
-    filter:
-      drop-shadow(0 0 6px rgba(246, 220, 171, 0.88))
-      drop-shadow(0 0 18px rgba(212, 163, 89, 0.64))
-      drop-shadow(0 0 38px rgba(212, 163, 89, 0.36));
+    filter: drop-shadow(0 0 14px rgba(212, 163, 89, 0.72));
   }
 
   .emblem-svg--amanecer .emblem-rays-group {
-    filter:
-      drop-shadow(0 0 5px rgba(246, 220, 171, 0.80))
-      drop-shadow(0 0 14px rgba(212, 163, 89, 0.46));
+    filter: drop-shadow(0 0 10px rgba(246, 220, 171, 0.68));
   }
 
   .emblem-svg--amanecer .emblem-horizon {
@@ -1060,23 +1055,15 @@
   }
 
   .emblem-svg--despejado .emblem-sun-core {
-    filter:
-      drop-shadow(0 0 8px rgba(255, 253, 245, 0.90))
-      drop-shadow(0 0 22px rgba(246, 220, 171, 0.72))
-      drop-shadow(0 0 42px rgba(255, 248, 228, 0.48));
+    filter: drop-shadow(0 0 16px rgba(246, 220, 171, 0.78));
   }
 
   .emblem-svg--despejado .emblem-sun-rays {
-    filter:
-      drop-shadow(0 0 6px rgba(255, 252, 240, 0.74))
-      drop-shadow(1px 3px 4px rgba(42, 28, 10, 0.30));
+    filter: drop-shadow(0 0 8px rgba(255, 252, 240, 0.72));
   }
 
   .emblem-svg--parcial .emblem-sun-core {
-    filter:
-      drop-shadow(0 0 8px rgba(246, 220, 171, 0.90))
-      drop-shadow(0 0 22px rgba(212, 163, 89, 0.68))
-      drop-shadow(0 0 44px rgba(212, 163, 89, 0.38));
+    filter: drop-shadow(0 0 16px rgba(212, 163, 89, 0.76));
   }
 
   .emblem-svg--parcial .emblem-cloud {
@@ -1088,10 +1075,7 @@
   }
 
   .emblem-svg--niebla .emblem-horizon-gold {
-    filter:
-      drop-shadow(0 0 5px rgba(246, 220, 171, 0.88))
-      drop-shadow(0 0 14px rgba(212, 163, 89, 0.65))
-      drop-shadow(0 0 28px rgba(212, 163, 89, 0.36));
+    filter: drop-shadow(0 0 12px rgba(212, 163, 89, 0.75));
   }
 
   .emblem-svg--tormenta .emblem-thunder-cloud,
@@ -1100,10 +1084,7 @@
   }
 
   .emblem-svg--tormenta .emblem-bolt {
-    filter:
-      drop-shadow(0 0 5px rgba(255, 248, 224, 0.92))
-      drop-shadow(0 0 14px rgba(230, 190, 120, 0.72))
-      drop-shadow(0 0 30px rgba(212, 163, 89, 0.44));
+    filter: drop-shadow(0 0 12px rgba(230, 190, 120, 0.80));
   }
 
   .emblem-svg--nieve .emblem-snow-core {
@@ -1111,16 +1092,11 @@
   }
 
   .emblem-svg--noche .emblem-moon {
-    filter:
-      drop-shadow(0 0 6px rgba(255, 255, 255, 0.80))
-      drop-shadow(0 0 18px rgba(244, 241, 234, 0.50))
-      drop-shadow(0 0 38px rgba(88, 194, 245, 0.36));
+    filter: drop-shadow(0 0 14px rgba(244, 241, 234, 0.64));
   }
 
   .emblem-svg--noche .emblem-star {
-    filter:
-      drop-shadow(0 0 4px rgba(246, 220, 171, 0.92))
-      drop-shadow(0 0 12px rgba(212, 163, 89, 0.56));
+    filter: drop-shadow(0 0 8px rgba(246, 220, 171, 0.78));
   }
 
   @media (hover: hover) {
@@ -1426,7 +1402,6 @@
 
     /* Stage 09 — Viento Fuerte */
     .emblem-wind-arc {
-      stroke-dasharray: 240;
       animation: windArcFlow 4.2s ease-in-out infinite;
     }
 
@@ -1571,13 +1546,19 @@
     }
   }
 
-  /* WCAG 2.2.2 Pause mechanism + offscreen slide GPU throttling */
+  /* WCAG 2.2.2 Pause mechanism + visibility/viewport auto-pause + offscreen slide GPU throttling */
   .mood-poster[data-motion="paused"] .emblem-svg,
   .mood-poster[data-motion="paused"] .emblem-svg *,
   .mood-poster[data-motion="paused"] .poster-stage-layers,
   .mood-poster[data-motion="paused"] .poster-stage-layers *,
   .mood-poster[data-motion="paused"] .poster-scroll-arrow,
   .mood-poster[data-motion="paused"] .day-live-dot,
+  .mood-poster[data-auto-paused="true"] .emblem-svg,
+  .mood-poster[data-auto-paused="true"] .emblem-svg *,
+  .mood-poster[data-auto-paused="true"] .poster-stage-layers,
+  .mood-poster[data-auto-paused="true"] .poster-stage-layers *,
+  .mood-poster[data-auto-paused="true"] .poster-scroll-arrow,
+  .mood-poster[data-auto-paused="true"] .day-live-dot,
   .poster-slide[data-slide-state="idle"] .emblem-svg,
   .poster-slide[data-slide-state="idle"] .emblem-svg *,
   .poster-slide[data-slide-state="idle"] .poster-stage-layers,
@@ -2095,17 +2076,13 @@
   }
 
   @keyframes windArcFlow {
-    0% {
-      stroke-dashoffset: 60;
+    0%, 100% {
       transform: translateX(-6px);
+      opacity: 0.72;
     }
     50% {
-      stroke-dashoffset: 0;
       transform: translateX(6px);
-    }
-    100% {
-      stroke-dashoffset: -60;
-      transform: translateX(-6px);
+      opacity: 1;
     }
   }
 

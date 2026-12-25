@@ -570,3 +570,60 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
 });
+
+test('all 10 stages avoid inline SVG blur and drop-shadow filter primitives', () => {
+  for (const id of STAGES_ORDER) {
+    const atmo = renderStageAtmosphere(id, 'curr');
+    const emblem = renderStageEmblem(id, 'curr');
+    const combined = `${atmo}\n${emblem}`;
+    assert.doesNotMatch(combined, /<filter\b/i, `Stage ${id} must not declare inline SVG <filter>`);
+    assert.doesNotMatch(combined, /<feGaussianBlur\b/i, `Stage ${id} must not use <feGaussianBlur>`);
+    assert.doesNotMatch(combined, /<feDropShadow\b/i, `Stage ${id} must not use <feDropShadow>`);
+  }
+});
+
+test('CSS uses single-pass emblem glow filters, compositor-only windArcFlow, and auto-pause selectors', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+
+  const glowBlockMatch = css.match(
+    /\/\* Silhouette light projection[\s\S]*?(?=@media\s*\(hover:\s*hover\))/,
+  );
+  assert.ok(glowBlockMatch, 'CSS must contain the silhouette light projection glow block');
+  const glowBlock = glowBlockMatch[0];
+  const filterDecls = [...glowBlock.matchAll(/filter:\s*([^;]+);/g)].map((m) => m[1]);
+  assert.ok(filterDecls.length >= 10, 'Expected emitter filter declarations in glow block');
+  for (const decl of filterDecls) {
+    const shadowCount = (decl.match(/drop-shadow\(/g) || []).length;
+    assert.ok(shadowCount <= 1, `Emitter glow rule must use single-pass drop-shadow, found: ${decl}`);
+  }
+
+  const windKeyframeMatch = css.match(/@keyframes\s+windArcFlow\s*\{[\s\S]*?\n\s*\}/);
+  assert.ok(windKeyframeMatch, 'CSS must define @keyframes windArcFlow');
+  assert.doesNotMatch(windKeyframeMatch[0], /stroke-dashoffset/, 'windArcFlow must not animate stroke-dashoffset');
+  assert.match(windKeyframeMatch[0], /transform:/, 'windArcFlow must animate transform');
+  assert.match(windKeyframeMatch[0], /opacity:/, 'windArcFlow must animate opacity');
+
+  assert.match(
+    css,
+    /\.mood-poster\[data-auto-paused="true"\]\s+\.emblem-svg[\s\S]*animation-play-state:\s*paused\s*!important;/,
+    'CSS must pause poster animations when data-auto-paused="true" is set',
+  );
+});
+
+test('app.js defers offscreen slide SVG mounting, hydrates on swipe/selectDay, and auto-pauses offscreen or hidden posters', () => {
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(appJs, /function unmountSlideSvg\(/, 'app.js must define unmountSlideSvg()');
+  assert.match(appJs, /function hydrateSlideSvg\(/, 'app.js must define hydrateSlideSvg()');
+  assert.match(appJs, /function hydrateAdjacentSlides\(/, 'app.js must define hydrateAdjacentSlides()');
+  assert.match(appJs, /function pruneInactiveSlides\(/, 'app.js must define pruneInactiveSlides()');
+
+  assert.match(appJs, /addEventListener\('pointerdown',\s*handleInteractionStart/, 'carousel must hydrate adjacent slides on pointerdown');
+  assert.match(appJs, /addEventListener\('touchstart',\s*handleInteractionStart/, 'carousel must hydrate adjacent slides on touchstart');
+  assert.match(appJs, /function handleTrackSettled\(\)[\s\S]*?pruneInactiveSlides\(settledIdx\);/, 'handleTrackSettled must prune inactive slide SVGs');
+  assert.match(appJs, /function selectDay\([\s\S]*?hydrateSlideSvg\(targetIdx\);/, 'selectDay must hydrate target slide before scrolling');
+
+  assert.match(appJs, /document\.addEventListener\('visibilitychange'/, 'app.js must listen for visibilitychange');
+  assert.match(appJs, /new IntersectionObserver\([\s\S]*?isPosterOffscreen\s*=\s*!entry\.isIntersecting/, 'app.js must observe poster viewport visibility');
+  assert.match(appJs, /els\.poster\.dataset\.autoPaused\s*=\s*'true'/, 'app.js must toggle data-auto-paused="true" on .mood-poster');
+});
