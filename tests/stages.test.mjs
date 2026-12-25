@@ -570,3 +570,146 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
 });
+
+function parseHexColor(hex) {
+  const clean = hex.trim().replace(/^#/, '');
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function parseRgbaColor(str) {
+  const m = str.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+  assert.ok(m, `Expected rgba() color, got: ${str}`);
+  return {
+    rgb: [Number(m[1]), Number(m[2]), Number(m[3])],
+    alpha: m[4] === undefined ? 1 : Number(m[4]),
+  };
+}
+
+function compositeRgb(fg, alpha, bg) {
+  return [
+    fg[0] * alpha + bg[0] * (1 - alpha),
+    fg[1] * alpha + bg[1] * (1 - alpha),
+    fg[2] * alpha + bg[2] * (1 - alpha),
+  ];
+}
+
+function relativeLuminance([r, g, b]) {
+  const [rs, gs, bs] = [r, g, b].map((v) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
+}
+
+function contrastRatio(rgb1, rgb2) {
+  const l1 = relativeLuminance(rgb1);
+  const l2 = relativeLuminance(rgb2);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+test('per-stage --stage-focus-ring tokens and muted ink meet WCAG 2.2 AA contrast across all 10 stages', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+
+  // Shared :root token and focus-visible consumers
+  assert.match(css, /:root\s*\{[\s\S]*--stage-focus-ring:\s*#F4F1EA;/i, ':root must define --stage-focus-ring: #F4F1EA');
+  assert.match(
+    css,
+    /:where\(a,\s*button,\s*input,\s*\[tabindex\]\):focus-visible\s*\{[\s\S]*outline:\s*2px\s+solid\s+var\(--stage-focus-ring\);/,
+    'global :focus-visible must consume var(--stage-focus-ring)',
+  );
+  assert.match(
+    css,
+    /\.poster-track:focus-visible\s*\{[\s\S]*outline:\s*2px\s+solid\s+var\(--stage-focus-ring\);/,
+    '.poster-track:focus-visible must consume var(--stage-focus-ring)',
+  );
+
+  // Extract --poster-ink-muted for light-ink and dark-ink (despejado) stages
+  const defaultMutedMatch = css.match(/\.mood-poster,\s*\.poster-slide\s*\{[\s\S]*?--poster-ink-muted:\s*(rgba\([^)]+\));/);
+  assert.ok(defaultMutedMatch, 'default --poster-ink-muted must be defined');
+  const defaultMuted = parseRgbaColor(defaultMutedMatch[1]);
+  assert.ok(defaultMuted.alpha >= 0.88, `default --poster-ink-muted alpha must be >= 0.88, got ${defaultMuted.alpha}`);
+
+  const darkMutedMatch = css.match(
+    /\.mood-poster\[data-stage="despejado"\],\s*\.poster-slide\[data-stage="despejado"\]\s*\{[\s\S]*?--poster-ink-muted:\s*(rgba\([^)]+\));/,
+  );
+  assert.ok(darkMutedMatch, 'despejado --poster-ink-muted must be defined');
+  const darkMuted = parseRgbaColor(darkMutedMatch[1]);
+
+  for (const stageId of STAGES_ORDER) {
+    // 1. Verify explicit per-stage --stage-focus-ring declaration
+    const ringRe = new RegExp(
+      `\\.mood-poster\\[data-stage="${stageId}"\\],\\s*\\.poster-slide\\[data-stage="${stageId}"\\]\\s*\\{[\\s\\S]*?--stage-focus-ring:\\s*(#[0-9a-fA-F]{6});`,
+    );
+    const ringMatch = css.match(ringRe);
+    assert.ok(ringMatch, `Stage "${stageId}" must define --stage-focus-ring on .mood-poster and .poster-slide`);
+    const ringRgb = parseHexColor(ringMatch[1]);
+
+    // 2. Parse stage gradient stops & optional radial highlight
+    const layerRe = new RegExp(`\\.poster-stage-layer\\[data-stage="${stageId}"\\]\\s*\\{([\\s\\S]*?)\\}`);
+    const layerMatch = css.match(layerRe);
+    assert.ok(layerMatch, `Stage "${stageId}" must define .poster-stage-layer background`);
+    const layerBody = layerMatch[1];
+
+    const stopHexes = [...layerBody.matchAll(/#[0-9a-fA-F]{6}/g)].map((m) => m[0]);
+    assert.ok(stopHexes.length >= 2, `Stage "${stageId}" must have gradient color stops`);
+
+    const radialMatch = layerBody.match(/radial-gradient\([^)]*?(rgba\([^)]+\))/i);
+    const radial = radialMatch ? parseRgbaColor(radialMatch[1]) : null;
+
+    const backgrounds = stopHexes.map(parseHexColor);
+    if (radial) {
+      for (const stopRgb of stopHexes.map(parseHexColor)) {
+        backgrounds.push(compositeRgb(radial.rgb, radial.alpha, stopRgb));
+      }
+    }
+
+    const mutedSpec = stageId === 'despejado' ? darkMuted : defaultMuted;
+
+    for (const bg of backgrounds) {
+      const ringContrast = contrastRatio(ringRgb, bg);
+      assert.ok(
+        ringContrast >= 3.0,
+        `Stage "${stageId}" focus ring ${ringMatch[1]} contrast ${ringContrast.toFixed(2)}:1 is below 3:1`,
+      );
+
+      const mutedComposite = compositeRgb(mutedSpec.rgb, mutedSpec.alpha, bg);
+      const mutedContrast = contrastRatio(mutedComposite, bg);
+      assert.ok(
+        mutedContrast >= 4.5,
+        `Stage "${stageId}" --poster-ink-muted contrast ${mutedContrast.toFixed(2)}:1 is below 4.5:1`,
+      );
+    }
+  }
+});
+
+test('city search input border and 404.html return link meet WCAG 2.2 non-text contrast and focus visibility', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const borderMatch = css.match(/--color-border-strong:\s*(rgba\([^)]+\));/);
+  assert.ok(borderMatch, '--color-border-strong must be defined');
+  const borderColor = parseRgbaColor(borderMatch[1]);
+  assert.ok(borderColor.alpha >= 0.42, `--color-border-strong alpha must be >= 0.42, got ${borderColor.alpha}`);
+
+  const darkSurfaces = ['#121110', '#1E1B17', '#24201B'].map(parseHexColor);
+  for (const bg of darkSurfaces) {
+    const ratio = contrastRatio(compositeRgb(borderColor.rgb, borderColor.alpha, bg), bg);
+    assert.ok(ratio >= 3.0, `--color-border-strong contrast ${ratio.toFixed(2)}:1 is below 3:1`);
+  }
+
+  const html404 = fs.readFileSync(path.join(REPO_ROOT, '404.html'), 'utf8');
+  const linkBorderMatch = html404.match(/a\s*\{[\s\S]*?border:\s*1px\s+solid\s+(rgba\([^)]+\));/);
+  assert.ok(linkBorderMatch, '404.html link must define rgba() border');
+  const linkBorder = parseRgbaColor(linkBorderMatch[1]);
+  const bg404 = parseHexColor('#121110');
+  const linkBorderRatio = contrastRatio(compositeRgb(linkBorder.rgb, linkBorder.alpha, bg404), bg404);
+  assert.ok(linkBorderRatio >= 3.0, `404.html link border contrast ${linkBorderRatio.toFixed(2)}:1 is below 3:1`);
+
+  assert.match(
+    html404,
+    /a:focus-visible\s*\{[\s\S]*outline:\s*2px\s+solid\s+#F4F1EA;[\s\S]*outline-offset:\s*3px;/i,
+    '404.html link must define a 2px #F4F1EA :focus-visible outline with 3px offset',
+  );
+});
