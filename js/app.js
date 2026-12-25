@@ -14,13 +14,13 @@ import {
   formatVisibility,
   formatUvLevel,
   formatClockTime,
-} from './stages.js?v=9';
+} from './stages.js';
 
 import {
   fetchWeather,
   searchCities,
   reverseGeocode,
-} from './weather-api.js?v=9';
+} from './weather-api.js';
 
 import {
   DEFAULT_CITY,
@@ -37,7 +37,7 @@ import {
   saveUnit,
   formatLocationSubtitle,
   requestBrowserPosition,
-} from './location.js?v=9';
+} from './location.js';
 
 const state = {
   location: null,
@@ -379,7 +379,22 @@ function transitionSlideStage(slide, dayIndex, nextStageId, { immediate = false 
   state.slideStageTimers.set(slide, timer);
 }
 
-function createPosterSlideElement(dayIndex) {
+function syncSlideInteractivity(slide, isActive) {
+  if (isActive) {
+    slide.inert = false;
+    slide.removeAttribute('aria-hidden');
+    return;
+  }
+
+  const activeEl = document.activeElement;
+  if (activeEl && activeEl !== els.posterTrack && slide.contains(activeEl)) {
+    els.posterTrack?.focus({ preventScroll: true });
+  }
+  slide.inert = true;
+  slide.setAttribute('aria-hidden', 'true');
+}
+
+function createPosterSlideElement(dayIndex, { isActive = dayIndex === state.visualDayIndex } = {}) {
   const slide = document.createElement('article');
   slide.className = 'poster-slide';
   slide.setAttribute('role', 'group');
@@ -388,6 +403,9 @@ function createPosterSlideElement(dayIndex) {
   slide.dataset.stage = 'loading';
   slide.dataset.ink = 'light';
   slide.dataset.layout = 'centered';
+  const dist = Math.abs(dayIndex - state.visualDayIndex);
+  slide.dataset.slideState = isActive ? 'active' : dist === 1 ? 'adjacent' : 'idle';
+  syncSlideInteractivity(slide, isActive);
 
   const stageLayers = document.createElement('div');
   stageLayers.className = 'poster-stage-layers';
@@ -542,7 +560,7 @@ function ensurePosterPool(daily) {
 
   for (let i = 0; i < daily.length; i += 1) {
     const day = daily[i];
-    const slide = createPosterSlideElement(i);
+    const slide = createPosterSlideElement(i, { isActive: i === state.visualDayIndex });
     slides.push(slide);
     slideFrag.appendChild(slide);
 
@@ -557,6 +575,11 @@ function ensurePosterPool(daily) {
     markerFrag.appendChild(marker);
   }
 
+  const activeEl = document.activeElement;
+  if (activeEl && activeEl !== els.posterTrack && els.posterTrack.contains(activeEl)) {
+    els.posterTrack.focus({ preventScroll: true });
+  }
+
   state.slideEls = slides;
   state.markerEls = markers;
   state.renderedDaysSig = sig;
@@ -566,8 +589,10 @@ function ensurePosterPool(daily) {
 
 function updateSlideStates() {
   for (let i = 0; i < state.slideEls.length; i += 1) {
+    const slide = state.slideEls[i];
     const dist = Math.abs(i - state.visualDayIndex);
-    state.slideEls[i].dataset.slideState = dist === 0 ? 'active' : dist === 1 ? 'adjacent' : 'idle';
+    slide.dataset.slideState = dist === 0 ? 'active' : dist === 1 ? 'adjacent' : 'idle';
+    syncSlideInteractivity(slide, dist === 0);
   }
 }
 
@@ -625,6 +650,7 @@ function updatePosterSlide(slide, dayIndex, { immediate = false } = {}) {
 
   const dist = Math.abs(dayIndex - state.visualDayIndex);
   slide.dataset.slideState = dist === 0 ? 'active' : dist === 1 ? 'adjacent' : 'idle';
+  syncSlideInteractivity(slide, dist === 0);
 
   if (slide.dataset.renderedStage !== stage.id) {
     transitionSlideStage(slide, dayIndex, stage.id, { immediate: immediate || dist > 0 });
@@ -1143,6 +1169,8 @@ function handleTrackSettled() {
     state.visualDayIndex = settledIdx;
     updateSlideStates();
     syncPosterChromeToDay(settledIdx);
+  } else {
+    updateSlideStates();
   }
 
   if (settledIdx !== state.selectedDayIndex) {
