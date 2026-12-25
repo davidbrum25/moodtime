@@ -448,9 +448,11 @@ function createPosterSlideElement(dayIndex) {
   hexBtn.type = 'button';
   hexBtn.className = 'poster-hex-btn';
   hexBtn.dataset.copyHex = '';
-  hexBtn.setAttribute('aria-label', 'Copiar código hexadecimal de la etapa');
   const stageHex = document.createElement('span');
-  hexBtn.appendChild(stageHex);
+  const hexSrOnly = document.createElement('span');
+  hexSrOnly.className = 'sr-only';
+  hexSrOnly.textContent = ', copiar código hexadecimal de la etapa';
+  hexBtn.append(stageHex, hexSrOnly);
 
   const contrastBadge = document.createElement('span');
   contrastBadge.className = 'poster-contrast-badge';
@@ -1991,10 +1993,6 @@ function bindEvents() {
       els.poster.dataset.motion = state.motionPaused ? 'paused' : 'running';
       els.motionToggleBtn.dataset.paused = String(state.motionPaused);
       els.motionToggleLabel.textContent = state.motionPaused ? 'Animar' : 'Pausar';
-      els.motionToggleBtn.setAttribute(
-        'aria-label',
-        state.motionPaused ? 'Reanudar animaciones de la placa' : 'Pausar animaciones de la placa',
-      );
       if (state.motionPaused) {
         els.poster.style.setProperty('--poster-px', '0');
         els.poster.style.setProperty('--poster-py', '0');
