@@ -612,3 +612,198 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
 });
+
+test('Carousel slide sync marks inactive slides inert and aria-hidden while preserving focus on #poster-track', () => {
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(
+    appJs,
+    /function syncSlideInteractivity\(slide,\s*isActive\)\s*\{[\s\S]*?slide\.inert\s*=\s*false;[\s\S]*?slide\.removeAttribute\('aria-hidden'\);[\s\S]*?slide\.contains\(activeEl\)[\s\S]*?els\.posterTrack\?\.focus\(\{\s*preventScroll:\s*true\s*\}\);[\s\S]*?slide\.inert\s*=\s*true;[\s\S]*?slide\.setAttribute\('aria-hidden',\s*'true'\);/,
+    'syncSlideInteractivity must toggle inert/aria-hidden and move focus to #poster-track before inerting a focused slide',
+  );
+  assert.match(
+    appJs,
+    /function createPosterSlideElement\([\s\S]*?syncSlideInteractivity\(slide,\s*isActive\);/,
+    'createPosterSlideElement must initialize slide inertness and aria-hidden state',
+  );
+  assert.match(
+    appJs,
+    /function ensurePosterPool\(daily\)\s*\{[\s\S]*?createPosterSlideElement\(i,\s*\{\s*isActive:\s*i\s*===\s*state\.visualDayIndex\s*\}\)/,
+    'ensurePosterPool must pass active status for each slide based on state.visualDayIndex',
+  );
+  assert.match(
+    appJs,
+    /function updateSlideStates\(\)\s*\{[\s\S]*?syncSlideInteractivity\(slide,\s*dist\s*===\s*0\);/,
+    'updateSlideStates must synchronize slide inertness and aria-hidden state',
+  );
+  assert.match(
+    appJs,
+    /function updatePosterSlide\([\s\S]*?syncSlideInteractivity\(slide,\s*dist\s*===\s*0\);/,
+    'updatePosterSlide must synchronize slide inertness and aria-hidden state',
+  );
+});
+
+function srgbChannelToLinear(c) {
+  const s = c / 255;
+  return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+}
+
+function relativeLuminance([r, g, b]) {
+  return (
+    0.2126 * srgbChannelToLinear(r) +
+    0.7152 * srgbChannelToLinear(g) +
+    0.0722 * srgbChannelToLinear(b)
+  );
+}
+
+function contrastRatio(rgbA, rgbB) {
+  const lumA = relativeLuminance(rgbA);
+  const lumB = relativeLuminance(rgbB);
+  return (Math.max(lumA, lumB) + 0.05) / (Math.min(lumA, lumB) + 0.05);
+}
+
+function parseHexColor(hexStr) {
+  const clean = hexStr.replace('#', '');
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function parseRgbaColor(rgbaStr) {
+  const match = rgbaStr.match(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/i);
+  assert.ok(match, `Expected valid rgba() color, got: ${rgbaStr}`);
+  return {
+    rgb: [Number(match[1]), Number(match[2]), Number(match[3])],
+    alpha: Number(match[4]),
+  };
+}
+
+function alphaComposite(fgRgb, alpha, bgRgb) {
+  return [
+    fgRgb[0] * alpha + bgRgb[0] * (1 - alpha),
+    fgRgb[1] * alpha + bgRgb[1] * (1 - alpha),
+    fgRgb[2] * alpha + bgRgb[2] * (1 - alpha),
+  ];
+}
+
+test('CSS and 404.html implement dual-color high-contrast focus rings and WCAG 2.2 contrast tokens', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const html404 = fs.readFileSync(path.join(REPO_ROOT, '404.html'), 'utf8');
+
+  // 1. Shared dual-color focus ring tokens (light #F4F1EA + dark #121110)
+  const lightRingMatch = css.match(/--focus-ring-light:\s*(#[0-9a-fA-F]{6});/);
+  const darkRingMatch = css.match(/--focus-ring-dark:\s*(#[0-9a-fA-F]{6});/);
+  assert.ok(lightRingMatch, 'styles.css must define --focus-ring-light');
+  assert.ok(darkRingMatch, 'styles.css must define --focus-ring-dark');
+  const lightRingRgb = parseHexColor(lightRingMatch[1]);
+  const darkRingRgb = parseHexColor(darkRingMatch[1]);
+  assert.ok(
+    contrastRatio(lightRingRgb, darkRingRgb) >= 16,
+    'Dual-color focus ring layers must achieve >= 16:1 internal contrast',
+  );
+
+  // Global :focus-visible uses shared dual-color tokens (not #2589BD / --color-secondary)
+  assert.match(
+    css,
+    /:where\(a,\s*button,\s*input,\s*\[tabindex\]\):focus-visible\s*\{[\s\S]*outline:\s*var\(--focus-ring-outline\);[\s\S]*box-shadow:\s*var\(--focus-ring-shadow,\s*var\(--focus-ring-halo\)\),\s*var\(--focus-shadow-base\);/,
+  );
+  assert.match(
+    css,
+    /\.poster-track:focus-visible\s*\{[\s\S]*outline:\s*var\(--focus-ring-outline\);[\s\S]*--focus-ring-shadow:\s*var\(--focus-ring-halo-inset\);/,
+  );
+  assert.match(
+    css,
+    /\.daily-row-btn:focus-visible\s*\{[\s\S]*--focus-ring-shadow:\s*var\(--focus-ring-halo-inset\);/,
+  );
+  assert.doesNotMatch(
+    css,
+    /\.city-search-input:focus-visible\s*\{[^}]*outline:\s*none;/,
+    '.city-search-input:focus-visible must keep its outline visible for Forced Colors mode',
+  );
+  assert.doesNotMatch(
+    css,
+    /\[data-ink="dark"\]\s*:where\(a,\s*button\):focus-visible/,
+    'Narrow [data-ink="dark"] focus-only override should be removed in favor of the shared dual-color ring',
+  );
+
+  // 2. --poster-ink-muted achieves >= 4.5:1 across all 10 stage stops and radial highlights
+  const lightMutedMatch = css.match(/\.mood-poster,\s*\.poster-slide\s*\{[\s\S]*?--poster-ink-muted:\s*(rgba\([^)]+\));/);
+  const darkMutedMatch = css.match(/\.mood-poster\[data-stage="despejado"\][\s\S]*?--poster-ink-muted:\s*(rgba\([^)]+\));/);
+  assert.ok(lightMutedMatch, 'styles.css must define light-ink --poster-ink-muted');
+  assert.ok(darkMutedMatch, 'styles.css must define despejado dark-ink --poster-ink-muted');
+  const lightMuted = parseRgbaColor(lightMutedMatch[1]);
+  const darkMuted = parseRgbaColor(darkMutedMatch[1]);
+  assert.ok(lightMuted.alpha >= 0.88, `--poster-ink-muted alpha must be >= 0.88, got ${lightMuted.alpha}`);
+
+  for (const stageId of STAGES_ORDER) {
+    const stageRegex = new RegExp(`\\.poster-stage-layer\\[data-stage="${stageId}"\\]\\s*\\{([\\s\\S]*?)\\}`);
+    const stageBlock = css.match(stageRegex);
+    assert.ok(stageBlock, `Missing stage gradient block for ${stageId}`);
+
+    const hexStops = [...stageBlock[1].matchAll(/#[0-9a-fA-F]{6}/g)].map((m) => parseHexColor(m[0]));
+    assert.ok(hexStops.length >= 2, `Stage ${stageId} should declare gradient stops`);
+
+    const radialMatch = stageBlock[1].match(/radial-gradient\([^)]*(rgba\([^)]+\))/);
+    const radial = radialMatch ? parseRgbaColor(radialMatch[1]) : null;
+    const mutedToken = stageId === 'despejado' ? darkMuted : lightMuted;
+
+    for (const stopRgb of hexStops) {
+      const surfaces = [stopRgb];
+      if (radial) {
+        surfaces.push(alphaComposite(radial.rgb, radial.alpha, stopRgb));
+      }
+      for (const surfaceRgb of surfaces) {
+        const fgRgb = alphaComposite(mutedToken.rgb, mutedToken.alpha, surfaceRgb);
+        const textRatio = contrastRatio(fgRgb, surfaceRgb);
+        assert.ok(
+          textRatio >= 4.5,
+          `Stage ${stageId} --poster-ink-muted contrast ${textRatio.toFixed(2)}:1 is below 4.5:1`,
+        );
+
+        const bestRingRatio = Math.max(
+          contrastRatio(lightRingRgb, surfaceRgb),
+          contrastRatio(darkRingRgb, surfaceRgb),
+        );
+        assert.ok(
+          bestRingRatio >= 3.0,
+          `Stage ${stageId} dual-color focus ring contrast ${bestRingRatio.toFixed(2)}:1 is below 3:1`,
+        );
+      }
+    }
+  }
+
+  // 3. --color-border-strong achieves >= 3:1 non-text contrast on dark dialog surfaces
+  const borderStrongMatch = css.match(/--color-border-strong:\s*(rgba\([^)]+\));/);
+  assert.ok(borderStrongMatch, 'styles.css must define --color-border-strong');
+  const borderStrong = parseRgbaColor(borderStrongMatch[1]);
+  for (const surfaceHex of ['#121110', '#171512', '#1E1B17', '#24201B']) {
+    const bgRgb = parseHexColor(surfaceHex);
+    const borderRgb = alphaComposite(borderStrong.rgb, borderStrong.alpha, bgRgb);
+    const ratio = contrastRatio(borderRgb, bgRgb);
+    assert.ok(
+      ratio >= 3.0,
+      `--color-border-strong contrast ${ratio.toFixed(2)}:1 on ${surfaceHex} is below 3:1`,
+    );
+  }
+
+  // 4. 404.html return link border >= 3:1 on #121110 and defines dual-color :focus-visible
+  const border404Match = html404.match(/border:\s*1px\s+solid\s+(rgba\([^)]+\));/);
+  assert.ok(border404Match, '404.html return link must define an rgba() border');
+  const border404 = parseRgbaColor(border404Match[1]);
+  const bg404 = parseHexColor('#121110');
+  const border404Ratio = contrastRatio(
+    alphaComposite(border404.rgb, border404.alpha, bg404),
+    bg404,
+  );
+  assert.ok(
+    border404Ratio >= 3.0,
+    `404.html link border contrast ${border404Ratio.toFixed(2)}:1 is below 3:1`,
+  );
+  assert.match(
+    html404,
+    /a:focus-visible\s*\{[\s\S]*outline:\s*2px\s+solid\s+#F4F1EA;[\s\S]*box-shadow:\s*0\s+0\s+0\s+2px\s+#121110;/,
+    '404.html must style a:focus-visible with the dual-color focus indicator',
+  );
+});
