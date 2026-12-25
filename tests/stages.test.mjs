@@ -570,3 +570,31 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
 });
+
+test('motion toggle lives in always-visible topbar, pauses page-wide on :root, and reduced-motion stops spinner', () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  const topbarMatch = html.match(/<header class="site-topbar">[\s\S]*?<\/header>/);
+  assert.ok(topbarMatch, 'HTML must contain .site-topbar header');
+  assert.match(topbarMatch[0], /<div class="topbar-meta">[\s\S]*id="motion-toggle-btn"[\s\S]*aria-pressed="false"/, '#motion-toggle-btn must live in .topbar-meta with aria-pressed="false"');
+
+  const switcherMatch = html.match(/<section class="stages-switcher[\s\S]*?<\/section>/);
+  assert.ok(switcherMatch, 'HTML must contain .stages-switcher section');
+  assert.doesNotMatch(switcherMatch[0], /id="motion-toggle-btn"/, '#motion-toggle-btn must not remain inside .stages-switcher');
+
+  assert.doesNotMatch(css, /\.site-topbar\s*\{[^}]*display:\s*none;/, '.site-topbar must not be hidden with display: none');
+  assert.match(css, /:root\[data-motion="paused"\]\s+\.mood-poster\s+\.emblem-svg/);
+  assert.match(css, /:root\[data-motion="paused"\]\s+\.topbar-dot/);
+  assert.match(css, /:root\[data-motion="paused"\]\s+\.eyebrow-dot/);
+  assert.match(css, /:root\[data-motion="paused"\]\s+progress\.loading-spinner:indeterminate/);
+  assert.match(
+    css,
+    /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*progress\.loading-spinner:indeterminate\s*\{[^}]*animation:\s*none;[^}]*--arc-end:\s*158deg;/,
+    'prefers-reduced-motion: reduce must stop spinner animation while keeping static partial arc',
+  );
+
+  assert.match(appJs, /document\.documentElement\.dataset\.motion\s*=\s*state\.motionPaused\s*\?\s*'paused'\s*:\s*'running'/);
+  assert.match(appJs, /els\.motionToggleBtn\.setAttribute\('aria-pressed',\s*String\(state\.motionPaused\)\)/);
+});

@@ -717,11 +717,12 @@ function syncPosterChromeToDay(dayIndex) {
   const stageId = getStageIdForDay(dayIndex);
   const stage = STAGES[stageId] || STAGES.amanecer;
 
+  document.documentElement.dataset.motion = state.motionPaused ? 'paused' : 'running';
+
   if (els.poster) {
     els.poster.dataset.stage = stage.id;
     els.poster.dataset.ink = stage.ink;
     els.poster.dataset.layout = stage.layout;
-    els.poster.dataset.motion = state.motionPaused ? 'paused' : 'running';
     els.poster.setAttribute('aria-description', stage.ariaDesc);
   }
 
@@ -1986,20 +1987,22 @@ function bindEvents() {
   });
 
   if (els.motionToggleBtn) {
+    els.motionToggleBtn.setAttribute('aria-pressed', String(state.motionPaused));
     els.motionToggleBtn.addEventListener('click', () => {
       state.motionPaused = !state.motionPaused;
-      els.poster.dataset.motion = state.motionPaused ? 'paused' : 'running';
+      document.documentElement.dataset.motion = state.motionPaused ? 'paused' : 'running';
       els.motionToggleBtn.dataset.paused = String(state.motionPaused);
+      els.motionToggleBtn.setAttribute('aria-pressed', String(state.motionPaused));
       els.motionToggleLabel.textContent = state.motionPaused ? 'Animar' : 'Pausar';
       els.motionToggleBtn.setAttribute(
         'aria-label',
-        state.motionPaused ? 'Reanudar animaciones de la placa' : 'Pausar animaciones de la placa',
+        state.motionPaused ? 'Reanudar animaciones' : 'Pausar animaciones',
       );
-      if (state.motionPaused) {
+      if (state.motionPaused && els.poster) {
         els.poster.style.setProperty('--poster-px', '0');
         els.poster.style.setProperty('--poster-py', '0');
       }
-      announcePolite(state.motionPaused ? 'Animaciones de la placa pausadas' : 'Animaciones de la placa activadas');
+      announcePolite(state.motionPaused ? 'Animaciones pausadas' : 'Animaciones activadas');
     });
   }
 
@@ -2258,6 +2261,7 @@ async function initDailyQuote() {
 }
 
 function init() {
+  document.documentElement.dataset.motion = state.motionPaused ? 'paused' : 'running';
   cacheElements();
   bindEvents();
   initPosterCarousel();
