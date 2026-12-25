@@ -373,7 +373,22 @@ function transitionSlideStage(slide, dayIndex, nextStageId, { immediate = false 
   state.slideStageTimers.set(slide, timer);
 }
 
-function createPosterSlideElement(dayIndex) {
+function syncSlideInteractivity(slide, isActive) {
+  if (isActive) {
+    slide.inert = false;
+    slide.removeAttribute('aria-hidden');
+    return;
+  }
+
+  const activeEl = document.activeElement;
+  if (activeEl && activeEl !== els.posterTrack && slide.contains(activeEl)) {
+    els.posterTrack?.focus({ preventScroll: true });
+  }
+  slide.inert = true;
+  slide.setAttribute('aria-hidden', 'true');
+}
+
+function createPosterSlideElement(dayIndex, { isActive = dayIndex === state.visualDayIndex } = {}) {
   const slide = document.createElement('article');
   slide.className = 'poster-slide';
   slide.setAttribute('role', 'group');
@@ -382,6 +397,9 @@ function createPosterSlideElement(dayIndex) {
   slide.dataset.stage = 'loading';
   slide.dataset.ink = 'light';
   slide.dataset.layout = 'centered';
+  const dist = Math.abs(dayIndex - state.visualDayIndex);
+  slide.dataset.slideState = isActive ? 'active' : dist === 1 ? 'adjacent' : 'idle';
+  syncSlideInteractivity(slide, isActive);
 
   const stageLayers = document.createElement('div');
   stageLayers.className = 'poster-stage-layers';
@@ -581,7 +599,12 @@ function ensurePosterPool(daily) {
     state.slideStageTimers.clear();
     state.slideEnterTimers.clear();
 
-    const activeSlide = createPosterSlideElement(state.selectedDayIndex);
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl !== els.posterTrack && els.posterTrack.contains(activeEl)) {
+      els.posterTrack.focus({ preventScroll: true });
+    }
+
+    const activeSlide = createPosterSlideElement(state.selectedDayIndex, { isActive: true });
     state.activeSlideEl = activeSlide;
     els.posterTrack.replaceChildren(activeSlide);
   }
@@ -590,6 +613,7 @@ function ensurePosterPool(daily) {
 function updateSlideStates() {
   if (state.activeSlideEl) {
     state.activeSlideEl.dataset.slideState = 'active';
+    syncSlideInteractivity(state.activeSlideEl, true);
   }
 }
 
@@ -647,6 +671,7 @@ function updatePosterSlide(slide, dayIndex, { immediate = false } = {}) {
 
   const dist = Math.abs(dayIndex - state.visualDayIndex);
   slide.dataset.slideState = dist === 0 ? 'active' : dist === 1 ? 'adjacent' : 'idle';
+  syncSlideInteractivity(slide, dist === 0);
 
   if (slide.dataset.renderedStage !== stage.id) {
     transitionSlideStage(slide, dayIndex, stage.id, { immediate: immediate || dist > 0 });
@@ -1072,6 +1097,10 @@ function renderActiveSlide(targetIdx, { direction = 1, instant = false, dragOffs
 
   const hadFocusInside = prevSlide.contains(document.activeElement);
 
+  if (hadFocusInside) {
+    els.posterTrack.focus({ preventScroll: true });
+  }
+
   clearSlideTimers(prevSlide);
   prevSlide.inert = true;
   prevSlide.setAttribute('aria-hidden', 'true');
@@ -1082,7 +1111,7 @@ function renderActiveSlide(targetIdx, { direction = 1, instant = false, dragOffs
   prevSlide.style.transform = dragOffsetPx ? `translate3d(${dragOffsetPx}px, 0, 0)` : 'translate3d(0, 0, 0)';
   state.exitingSlideEl = prevSlide;
 
-  const nextSlide = createPosterSlideElement(targetIdx);
+  const nextSlide = createPosterSlideElement(targetIdx, { isActive: true });
   updatePosterSlide(nextSlide, targetIdx, { immediate: true });
   nextSlide.style.transition = 'none';
   const enterStart = direction > 0
@@ -1092,10 +1121,6 @@ function renderActiveSlide(targetIdx, { direction = 1, instant = false, dragOffs
 
   state.activeSlideEl = nextSlide;
   els.posterTrack.appendChild(nextSlide);
-
-  if (hadFocusInside) {
-    els.posterTrack.focus({ preventScroll: true });
-  }
 
   // Force layout before starting the CSS transform transition
   void nextSlide.offsetWidth;
