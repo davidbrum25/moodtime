@@ -46,19 +46,16 @@ const state = {
   stageOverride: 'live',
   selectedDayIndex: 0,
   visualDayIndex: 0,
-  pendingDayIndex: null,
-  pendingScrollOrigin: null,
-  pendingStartedAt: 0,
   lastAnnouncedDayIndex: 0,
   renderedDaysSig: '',
-  slideEls: [],
+  activeSlideEl: null,
+  exitingSlideEl: null,
+  slideTransitionTimer: null,
+  suppressTrackClickUntil: 0,
   markerEls: [],
   slideStageTimers: new Map(),
   slideEnterTimers: new Map(),
-  trackScrollRaf: null,
-  trackSettleTimer: null,
   trackResizeObserver: null,
-  isProgrammaticSnap: false,
   recents: loadRecents(),
   isComposing: false,
   isLoading: true,
@@ -520,51 +517,79 @@ function createPosterSlideElement(dayIndex) {
   return slide;
 }
 
+function clearSlideTimers(slide) {
+  if (!slide) return;
+  clearTimeout(state.slideStageTimers.get(slide));
+  clearTimeout(state.slideEnterTimers.get(slide));
+  state.slideStageTimers.delete(slide);
+  state.slideEnterTimers.delete(slide);
+}
+
+function clearExitingSlide() {
+  if (state.slideTransitionTimer) {
+    clearTimeout(state.slideTransitionTimer);
+    state.slideTransitionTimer = null;
+  }
+  if (state.exitingSlideEl) {
+    clearSlideTimers(state.exitingSlideEl);
+    state.exitingSlideEl.remove();
+    state.exitingSlideEl = null;
+  }
+  if (state.activeSlideEl) {
+    state.activeSlideEl.classList.remove('poster-slide--transitioning');
+    state.activeSlideEl.style.transition = '';
+    state.activeSlideEl.style.transform = '';
+  }
+}
+
 function ensurePosterPool(daily) {
   if (!els.posterTrack || !els.posterDayMarkers) return;
   const sig = daily.map((d) => d.dateIso).join('|');
-  if (sig === state.renderedDaysSig && state.slideEls.length === daily.length) {
+  const markersNeedRebuild = sig !== state.renderedDaysSig || state.markerEls.length !== daily.length;
+  const slideNeedsMount = !state.activeSlideEl || !els.posterTrack.contains(state.activeSlideEl) || sig !== state.renderedDaysSig;
+
+  if (!markersNeedRebuild && !slideNeedsMount) {
     return;
   }
 
-  for (const timer of state.slideStageTimers.values()) clearTimeout(timer);
-  for (const timer of state.slideEnterTimers.values()) clearTimeout(timer);
-  state.slideStageTimers.clear();
-  state.slideEnterTimers.clear();
+  if (markersNeedRebuild) {
+    const markerFrag = document.createDocumentFragment();
+    const markers = [];
 
-  const slideFrag = document.createDocumentFragment();
-  const markerFrag = document.createDocumentFragment();
-  const slides = [];
-  const markers = [];
+    for (let i = 0; i < daily.length; i += 1) {
+      const day = daily[i];
+      const marker = document.createElement('button');
+      marker.type = 'button';
+      marker.className = 'poster-day-marker';
+      marker.dataset.dayMarker = String(i);
+      const labelText = day.fullDayLabel || day.dayLabel || `Día ${i + 1}`;
+      const dateText = day.dateLabel ? `, ${day.dateLabel}` : '';
+      marker.setAttribute('aria-label', `Ir a ${labelText}${dateText}`);
+      markers.push(marker);
+      markerFrag.appendChild(marker);
+    }
 
-  for (let i = 0; i < daily.length; i += 1) {
-    const day = daily[i];
-    const slide = createPosterSlideElement(i);
-    slides.push(slide);
-    slideFrag.appendChild(slide);
-
-    const marker = document.createElement('button');
-    marker.type = 'button';
-    marker.className = 'poster-day-marker';
-    marker.dataset.dayMarker = String(i);
-    const labelText = day.fullDayLabel || day.dayLabel || `Día ${i + 1}`;
-    const dateText = day.dateLabel ? `, ${day.dateLabel}` : '';
-    marker.setAttribute('aria-label', `Ir a ${labelText}${dateText}`);
-    markers.push(marker);
-    markerFrag.appendChild(marker);
+    state.markerEls = markers;
+    state.renderedDaysSig = sig;
+    els.posterDayMarkers.replaceChildren(markerFrag);
   }
 
-  state.slideEls = slides;
-  state.markerEls = markers;
-  state.renderedDaysSig = sig;
-  els.posterTrack.replaceChildren(slideFrag);
-  els.posterDayMarkers.replaceChildren(markerFrag);
+  if (slideNeedsMount) {
+    clearExitingSlide();
+    for (const timer of state.slideStageTimers.values()) clearTimeout(timer);
+    for (const timer of state.slideEnterTimers.values()) clearTimeout(timer);
+    state.slideStageTimers.clear();
+    state.slideEnterTimers.clear();
+
+    const activeSlide = createPosterSlideElement(state.selectedDayIndex);
+    state.activeSlideEl = activeSlide;
+    els.posterTrack.replaceChildren(activeSlide);
+  }
 }
 
 function updateSlideStates() {
-  for (let i = 0; i < state.slideEls.length; i += 1) {
-    const dist = Math.abs(i - state.visualDayIndex);
-    state.slideEls[i].dataset.slideState = dist === 0 ? 'active' : dist === 1 ? 'adjacent' : 'idle';
+  if (state.activeSlideEl) {
+    state.activeSlideEl.dataset.slideState = 'active';
   }
 }
 
@@ -706,9 +731,12 @@ function updatePosterSlide(slide, dayIndex, { immediate = false } = {}) {
 }
 
 function updateAllSlides({ immediate = false } = {}) {
-  for (let i = 0; i < state.slideEls.length; i += 1) {
-    updatePosterSlide(state.slideEls[i], i, { immediate });
+  if (!state.activeSlideEl) return;
+  if (immediate) {
+    clearExitingSlide();
   }
+  state.activeSlideEl.dataset.dayIndex = String(state.selectedDayIndex);
+  updatePosterSlide(state.activeSlideEl, state.selectedDayIndex, { immediate });
 }
 
 function syncPosterChromeToDay(dayIndex) {
@@ -993,59 +1021,113 @@ function renderSelectedDayWorkspace() {
     : 'Ciclo solar del día';
 }
 
-function getNearestTrackIndex() {
-  const slides = state.slideEls;
-  if (!els.posterTrack || slides.length === 0) return 0;
-  const scrollLeft = els.posterTrack.scrollLeft;
-  let bestIdx = 0;
-  let bestDist = Infinity;
-  for (let i = 0; i < slides.length; i += 1) {
-    const dist = Math.abs(slides[i].offsetLeft - scrollLeft);
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestIdx = i;
-    }
-  }
-  return bestIdx;
-}
-
-function scrollTrackToDay(dayIndex, { instant = false } = {}) {
-  const targetSlide = state.slideEls[dayIndex];
-  if (!els.posterTrack || !targetSlide) return;
-
-  const targetLeft = targetSlide.offsetLeft;
+function snapActiveSlideBack({ instant = false } = {}) {
+  const slide = state.activeSlideEl;
+  if (!slide) return;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const delta = Math.abs(els.posterTrack.scrollLeft - targetLeft);
-
-  if (delta <= 1) {
-    state.pendingDayIndex = null;
-    state.pendingScrollOrigin = null;
-    return;
-  }
-
   if (instant || reducedMotion) {
-    state.pendingDayIndex = null;
-    state.pendingScrollOrigin = null;
-    state.isProgrammaticSnap = true;
-    els.posterTrack.scrollTo({ left: targetLeft, behavior: 'auto' });
-    requestAnimationFrame(() => {
-      state.isProgrammaticSnap = false;
-    });
+    slide.classList.remove('poster-slide--transitioning');
+    slide.style.transition = '';
+    slide.style.transform = '';
     return;
   }
-
-  state.pendingDayIndex = dayIndex;
-  state.pendingScrollOrigin = els.posterTrack.scrollLeft;
-  state.pendingStartedAt = performance.now();
-  els.posterTrack.scrollTo({ left: targetLeft, behavior: 'smooth' });
+  slide.style.transition = '';
+  slide.classList.add('poster-slide--transitioning');
+  slide.style.transform = 'translate3d(0, 0, 0)';
+  const cleanup = () => {
+    slide.classList.remove('poster-slide--transitioning');
+    slide.style.transform = '';
+  };
+  slide.addEventListener('transitionend', (e) => {
+    if (e.target === slide && e.propertyName === 'transform') cleanup();
+  }, { once: true });
+  setTimeout(cleanup, 360);
 }
 
-function selectDay(index, { announce = true, instant = false } = {}) {
+function renderActiveSlide(targetIdx, { direction = 1, instant = false, dragOffsetPx = 0 } = {}) {
+  if (!els.posterTrack) return;
+
+  clearExitingSlide();
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const prevSlide = state.activeSlideEl && els.posterTrack.contains(state.activeSlideEl)
+    ? state.activeSlideEl
+    : null;
+
+  if (instant || reducedMotion || !prevSlide) {
+    let slide = prevSlide;
+    if (!slide) {
+      slide = createPosterSlideElement(targetIdx);
+      state.activeSlideEl = slide;
+      els.posterTrack.replaceChildren(slide);
+    }
+    slide.dataset.dayIndex = String(targetIdx);
+    slide._refs?.hexBtn?.classList.remove('is-copied');
+    slide.classList.remove('poster-slide--transitioning');
+    slide.style.transition = '';
+    slide.style.transform = '';
+    updatePosterSlide(slide, targetIdx, { immediate: true });
+    return;
+  }
+
+  const hadFocusInside = prevSlide.contains(document.activeElement);
+
+  clearSlideTimers(prevSlide);
+  prevSlide.inert = true;
+  prevSlide.setAttribute('aria-hidden', 'true');
+  prevSlide.dataset.slideState = 'exiting';
+  prevSlide.classList.remove('poster-slide--transitioning');
+  prevSlide.classList.add('poster-slide--exiting');
+  prevSlide.style.transition = 'none';
+  prevSlide.style.transform = dragOffsetPx ? `translate3d(${dragOffsetPx}px, 0, 0)` : 'translate3d(0, 0, 0)';
+  state.exitingSlideEl = prevSlide;
+
+  const nextSlide = createPosterSlideElement(targetIdx);
+  updatePosterSlide(nextSlide, targetIdx, { immediate: true });
+  nextSlide.style.transition = 'none';
+  const enterStart = direction > 0
+    ? (dragOffsetPx ? `calc(100% + ${dragOffsetPx}px)` : '100%')
+    : (dragOffsetPx ? `calc(-100% + ${dragOffsetPx}px)` : '-100%');
+  nextSlide.style.transform = `translate3d(${enterStart}, 0, 0)`;
+
+  state.activeSlideEl = nextSlide;
+  els.posterTrack.appendChild(nextSlide);
+
+  if (hadFocusInside) {
+    els.posterTrack.focus({ preventScroll: true });
+  }
+
+  // Force layout before starting the CSS transform transition
+  void nextSlide.offsetWidth;
+
+  prevSlide.style.transition = '';
+  nextSlide.style.transition = '';
+  prevSlide.classList.add('poster-slide--transitioning');
+  nextSlide.classList.add('poster-slide--transitioning');
+  prevSlide.style.transform = `translate3d(${direction > 0 ? '-100%' : '100%'}, 0, 0)`;
+  nextSlide.style.transform = 'translate3d(0, 0, 0)';
+
+  const finishTransition = () => {
+    if (state.exitingSlideEl !== prevSlide) return;
+    clearExitingSlide();
+  };
+
+  nextSlide.addEventListener('transitionend', (e) => {
+    if (e.target === nextSlide && e.propertyName === 'transform') {
+      finishTransition();
+    }
+  }, { once: true });
+
+  state.slideTransitionTimer = setTimeout(finishTransition, 380);
+}
+
+function selectDay(index, { announce = true, instant = false, dragOffsetPx = 0 } = {}) {
   const dayCount = state.weather?.daily?.length || 0;
   if (dayCount === 0) return;
 
+  const prevIdx = state.selectedDayIndex;
   const targetIdx = Math.max(0, Math.min(dayCount - 1, index));
-  const dayChanged = targetIdx !== state.selectedDayIndex;
+  const dayChanged = targetIdx !== prevIdx;
   const shouldClearOverride = dayChanged && state.stageOverride !== 'live';
 
   state.selectedDayIndex = targetIdx;
@@ -1053,7 +1135,13 @@ function selectDay(index, { announce = true, instant = false } = {}) {
 
   if (shouldClearOverride) {
     state.stageOverride = 'live';
-    updateAllSlides({ immediate: true });
+  }
+
+  if (dayChanged) {
+    const direction = targetIdx > prevIdx ? 1 : -1;
+    renderActiveSlide(targetIdx, { direction, instant, dragOffsetPx });
+  } else if (dragOffsetPx !== 0) {
+    snapActiveSlideBack({ instant });
   } else {
     updateSlideStates();
   }
@@ -1062,92 +1150,131 @@ function selectDay(index, { announce = true, instant = false } = {}) {
   updateDayNavControls(targetIdx);
   renderSelectedDayWorkspace();
   updateDocumentTitle();
-  scrollTrackToDay(targetIdx, { instant });
 
   if (announce && (dayChanged || targetIdx !== state.lastAnnouncedDayIndex)) {
     announceSelectedDay(targetIdx);
   }
 }
 
-function handleTrackSettled() {
-  if (state.isProgrammaticSnap || !els.posterTrack || state.slideEls.length === 0) return;
-
-  if (
-    state.pendingDayIndex !== null
-    && state.pendingScrollOrigin !== null
-    && performance.now() - state.pendingStartedAt < 120
-    && Math.abs(els.posterTrack.scrollLeft - state.pendingScrollOrigin) <= 1
-  ) {
-    return;
-  }
-
-  const settledIdx = getNearestTrackIndex();
-  state.pendingDayIndex = null;
-  state.pendingScrollOrigin = null;
-
-  if (settledIdx !== state.visualDayIndex) {
-    state.visualDayIndex = settledIdx;
-    updateSlideStates();
-    syncPosterChromeToDay(settledIdx);
-  }
-
-  if (settledIdx !== state.selectedDayIndex) {
-    state.selectedDayIndex = settledIdx;
-    if (state.stageOverride !== 'live') {
-      state.stageOverride = 'live';
-      updateAllSlides({ immediate: true });
-    }
-    updateDayNavControls(settledIdx);
-    renderSelectedDayWorkspace();
-    updateDocumentTitle();
-    announceSelectedDay(settledIdx);
-  } else {
-    updateDayNavControls(settledIdx);
-    if (settledIdx !== state.lastAnnouncedDayIndex) {
-      announceSelectedDay(settledIdx);
-    }
-  }
-}
-
 function initPosterCarousel() {
   if (!els.posterTrack) return;
 
-  const supportsScrollEnd = 'onscrollend' in window;
+  let swipe = null;
 
-  els.posterTrack.addEventListener('scroll', () => {
-    if (state.isProgrammaticSnap) return;
+  const resetSwipe = () => {
+    swipe = null;
+  };
 
-    if (state.pendingDayIndex === null) {
-      if (state.trackScrollRaf === null) {
-        state.trackScrollRaf = requestAnimationFrame(() => {
-          state.trackScrollRaf = null;
-          if (state.pendingDayIndex !== null || state.isProgrammaticSnap) return;
-          const nearestIdx = getNearestTrackIndex();
-          if (nearestIdx !== state.visualDayIndex) {
-            state.visualDayIndex = nearestIdx;
-            updateSlideStates();
-            syncPosterChromeToDay(nearestIdx);
-          }
-        });
+  els.posterTrack.addEventListener('pointerdown', (e) => {
+    const dayCount = state.weather?.daily?.length || 0;
+    if (state.isLoading || dayCount <= 1 || !state.activeSlideEl) return;
+    if (e.pointerType === 'mouse' && (e.button !== 0 || e.target.closest('button, a, input, select, textarea'))) {
+      return;
+    }
+
+    swipe = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: performance.now(),
+      lastX: e.clientX,
+      lockedAxis: null,
+      visualOffset: 0,
+      captured: false,
+    };
+  });
+
+  els.posterTrack.addEventListener('pointermove', (e) => {
+    if (!swipe || e.pointerId !== swipe.pointerId) return;
+
+    const dx = e.clientX - swipe.startX;
+    const dy = e.clientY - swipe.startY;
+    swipe.lastX = e.clientX;
+
+    if (swipe.lockedAxis === null) {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        swipe.lockedAxis = 'y';
+        return;
+      }
+      swipe.lockedAxis = 'x';
+      clearExitingSlide();
+      try {
+        els.posterTrack.setPointerCapture(e.pointerId);
+        swipe.captured = true;
+      } catch {
+        swipe.captured = false;
       }
     }
 
-    if (!supportsScrollEnd) {
-      clearTimeout(state.trackSettleTimer);
-      state.trackSettleTimer = setTimeout(handleTrackSettled, 140);
-    }
-  }, { passive: true });
+    if (swipe.lockedAxis !== 'x') return;
 
-  if (supportsScrollEnd) {
-    els.posterTrack.addEventListener('scrollend', handleTrackSettled);
-  }
+    const dayCount = state.weather?.daily?.length || 0;
+    const atStart = state.selectedDayIndex <= 0 && dx > 0;
+    const atEnd = state.selectedDayIndex >= dayCount - 1 && dx < 0;
+    const visualOffset = (atStart || atEnd) ? dx * 0.25 : dx;
+    swipe.visualOffset = visualOffset;
+
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && state.activeSlideEl) {
+      state.activeSlideEl.classList.remove('poster-slide--transitioning');
+      state.activeSlideEl.style.transition = 'none';
+      state.activeSlideEl.style.transform = `translate3d(${visualOffset}px, 0, 0)`;
+    }
+  });
+
+  const handlePointerEnd = (e) => {
+    if (!swipe || e.pointerId !== swipe.pointerId) return;
+    const activeSwipe = swipe;
+    resetSwipe();
+
+    if (activeSwipe.captured) {
+      try {
+        els.posterTrack.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture was already released
+      }
+    }
+
+    if (activeSwipe.lockedAxis !== 'x') return;
+
+    const dx = (Number.isFinite(e.clientX) ? e.clientX : activeSwipe.lastX) - activeSwipe.startX;
+    if (Math.abs(dx) > 10) {
+      state.suppressTrackClickUntil = performance.now() + 250;
+    }
+
+    if (e.type === 'pointercancel') {
+      snapActiveSlideBack();
+      return;
+    }
+
+    const dayCount = state.weather?.daily?.length || 0;
+    const trackWidth = els.posterTrack.clientWidth || 320;
+    const elapsed = Math.max(1, performance.now() - activeSwipe.startTime);
+    const velocity = Math.abs(dx) / elapsed;
+    const distanceThreshold = Math.min(72, trackWidth * 0.22);
+    const crossed = Math.abs(dx) >= distanceThreshold || (Math.abs(dx) >= 24 && velocity >= 0.45);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (crossed) {
+      const nextIdx = dx < 0 ? state.selectedDayIndex + 1 : state.selectedDayIndex - 1;
+      if (nextIdx >= 0 && nextIdx < dayCount) {
+        selectDay(nextIdx, { dragOffsetPx: reducedMotion ? 0 : activeSwipe.visualOffset });
+        return;
+      }
+    }
+
+    snapActiveSlideBack();
+  };
+
+  els.posterTrack.addEventListener('pointerup', handlePointerEnd);
+  els.posterTrack.addEventListener('pointercancel', handlePointerEnd);
 
   els.posterTrack.addEventListener('keydown', (e) => {
     if (e.target !== els.posterTrack) return;
     const dayCount = state.weather?.daily?.length || 0;
     if (dayCount <= 1) return;
 
-    const baseIdx = state.pendingDayIndex ?? state.selectedDayIndex;
+    const baseIdx = state.selectedDayIndex;
     if (e.key === 'ArrowRight') {
       e.preventDefault();
       selectDay(baseIdx + 1);
@@ -1164,26 +1291,9 @@ function initPosterCarousel() {
   });
 
   if (typeof ResizeObserver !== 'undefined') {
-    let prevWidth = els.posterTrack.clientWidth;
-    state.trackResizeObserver = new ResizeObserver(() => {
-      const width = els.posterTrack.clientWidth;
-      if (!width || width === prevWidth) return;
-      prevWidth = width;
-      const targetSlide = state.slideEls[state.selectedDayIndex];
-      if (!targetSlide) return;
-      state.isProgrammaticSnap = true;
-      state.pendingDayIndex = null;
-      state.pendingScrollOrigin = null;
-      els.posterTrack.scrollTo({ left: targetSlide.offsetLeft, behavior: 'auto' });
-      requestAnimationFrame(() => {
-        state.isProgrammaticSnap = false;
-      });
-    });
-    state.trackResizeObserver.observe(els.posterTrack);
-
     const bottomBar = els.poster?.querySelector('.poster-bottom-bar');
     if (bottomBar) {
-      const bottomObserver = new ResizeObserver((entries) => {
+      state.trackResizeObserver = new ResizeObserver((entries) => {
         for (const entry of entries) {
           const height = Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
           if (height > 0) {
@@ -1191,7 +1301,7 @@ function initPosterCarousel() {
           }
         }
       });
-      bottomObserver.observe(bottomBar);
+      state.trackResizeObserver.observe(bottomBar);
     }
   }
 }
@@ -1237,7 +1347,6 @@ function renderAll({ immediate = false } = {}) {
   updateAllSlides({ immediate });
   syncPosterChromeToDay(state.visualDayIndex);
   updateDayNavControls(state.selectedDayIndex);
-  scrollTrackToDay(state.selectedDayIndex, { instant: true });
 
   // 7-Day Forecast list (preserved in full; selection state synced inside)
   renderDaily(daily, weather.weekMin, weather.weekMax);
@@ -1857,7 +1966,7 @@ function installClosedByFallback(dialog) {
 
 function triggerTempUpdatePop() {
   clearTimeout(state.tempUpdateTimer);
-  const activeTemp = state.slideEls[state.selectedDayIndex]?._refs?.temp;
+  const activeTemp = state.activeSlideEl?._refs?.temp;
   const targets = [activeTemp, ...document.querySelectorAll('.atmo-value')].filter(Boolean);
   for (const el of targets) {
     el.classList.remove('is-updating');
@@ -1911,13 +2020,11 @@ function bindEvents() {
   els.dialogGpsBtn.addEventListener('click', () => detectUserLocation({ triggeredByUser: true }));
 
   els.dayPrevBtn?.addEventListener('click', () => {
-    const baseIdx = state.pendingDayIndex ?? state.selectedDayIndex;
-    selectDay(baseIdx - 1);
+    selectDay(state.selectedDayIndex - 1);
   });
 
   els.dayNextBtn?.addEventListener('click', () => {
-    const baseIdx = state.pendingDayIndex ?? state.selectedDayIndex;
-    selectDay(baseIdx + 1);
+    selectDay(state.selectedDayIndex + 1);
   });
 
   els.posterDayMarkers?.addEventListener('click', (e) => {
@@ -2005,6 +2112,7 @@ function bindEvents() {
 
   const hexResetTimers = new WeakMap();
   els.posterTrack?.addEventListener('click', async (e) => {
+    if (performance.now() < state.suppressTrackClickUntil) return;
     const hexBtn = e.target.closest('[data-copy-hex]');
     if (!hexBtn) return;
     const slide = hexBtn.closest('.poster-slide');

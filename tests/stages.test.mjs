@@ -520,10 +520,16 @@ test('HTML and CSS implement multi-day carousel track and below-card day navigat
   assert.match(html, /id="daily-list"/);
 
   const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
-  assert.match(css, /\.poster-track\s*\{[\s\S]*scroll-snap-type:\s*x mandatory;[\s\S]*overscroll-behavior-x:\s*contain;/);
+  assert.match(css, /\.poster-track\s*\{[\s\S]*overflow:\s*hidden;[\s\S]*overscroll-behavior-x:\s*contain;[\s\S]*touch-action:\s*pan-y;/);
+  assert.doesNotMatch(css, /\.poster-track\s*\{[^}]*scroll-snap-type:/);
+  assert.match(css, /\.poster-slide--exiting\s*\{/);
   assert.match(css, /\.poster-day-nav\s*\{/);
   assert.match(css, /\.poster-day-marker\[aria-current="true"\]::before/);
   assert.match(css, /\.daily-row\.is-selected\s*\{/);
+
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+  assert.match(appJs, /prevSlide\.inert\s*=\s*true;/);
+  assert.match(appJs, /prevSlide\.setAttribute\('aria-hidden',\s*'true'\);/);
 });
 
 test('HTML, ESM imports, and Service Worker shell assets share a single locked cache version', () => {
