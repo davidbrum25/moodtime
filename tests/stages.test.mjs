@@ -311,6 +311,15 @@ test('HTML uses neutral loading splash, preconnect hint, and CSS hides stage swi
   assert.match(html, /src="\.\/js\/app\.js"/, 'source HTML must reference relative ./js/app.js');
   assert.match(html, /id="moodtime-quote-text"/, 'HTML must keep daily quote block');
 
+  const strippedHtml = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+  const h1Count = (strippedHtml.match(/<h1(?=[\s>])/gi) || []).length;
+  const mainCount = (strippedHtml.match(/<main(?=[\s>])/gi) || []).length;
+  assert.equal(h1Count, 1, `HTML must contain exactly one <h1>, found ${h1Count}`);
+  assert.equal(mainCount, 1, `HTML must contain exactly one <main>, found ${mainCount}`);
+
   const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
   assert.match(css, /\.stages-switcher\s*\{\s*display:\s*none;/, 'CSS must hide stages switcher on mobile by default');
   assert.match(css, /@media\s*\(min-width:\s*960px\)\s*\{\s*\.stages-switcher\s*\{\s*display:\s*flex;/, 'CSS must restore stages switcher on desktop');
