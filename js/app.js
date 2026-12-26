@@ -71,6 +71,9 @@ const state = {
   banner: null,
   hasRenderedOnce: false,
   motionPaused: false,
+  isPageHidden: false,
+  isPosterOffscreen: false,
+  posterVisibilityObserver: null,
   scrollObserver: null,
   hourlyHintsObserver: null,
   tempUpdateTimer: null,
@@ -91,6 +94,8 @@ function cacheElements() {
   els.posterCityTrigger = document.getElementById('poster-city-trigger');
   els.posterCityName = document.getElementById('poster-city-name');
   els.posterGpsTrigger = document.getElementById('poster-gps-trigger');
+  els.posterMotionToggleBtn = document.getElementById('poster-motion-toggle-btn');
+  els.posterMotionToggleLabel = document.getElementById('poster-motion-toggle-label');
   els.moodtimeMarkBtn = document.getElementById('moodtime-mark-btn');
   els.stageHeading = document.getElementById('stage-heading');
   els.posterScrollCueLabel = document.getElementById('poster-scroll-cue-label');
@@ -739,6 +744,40 @@ function updateAllSlides({ immediate = false } = {}) {
   }
 }
 
+function syncMotionState({ announce = false } = {}) {
+  const paused = Boolean(state.motionPaused);
+  const mode = paused ? 'paused' : 'running';
+  const labelText = paused ? 'Animar' : 'Pausar';
+
+  document.documentElement.dataset.motion = mode;
+
+  if (els.poster) {
+    els.poster.dataset.motion = mode;
+    if (paused) {
+      els.poster.style.setProperty('--poster-px', '0');
+      els.poster.style.setProperty('--poster-py', '0');
+    }
+  }
+
+  const toggles = [
+    { btn: els.motionToggleBtn, label: els.motionToggleLabel },
+    { btn: els.posterMotionToggleBtn, label: els.posterMotionToggleLabel },
+  ];
+
+  for (const { btn, label } of toggles) {
+    if (!btn) continue;
+    btn.dataset.paused = String(paused);
+    btn.setAttribute('aria-pressed', String(paused));
+    if (label) {
+      label.textContent = labelText;
+    }
+  }
+
+  if (announce) {
+    announcePolite(paused ? 'Animaciones pausadas' : 'Animaciones activadas');
+  }
+}
+
 function syncPosterChromeToDay(dayIndex) {
   const weather = state.weather;
   const day = weather?.daily?.[dayIndex];
@@ -1037,6 +1076,51 @@ function getNearestTrackIndex() {
   return bestIdx;
 }
 
+function markTrackScrolling() {
+  if (!els.posterTrack) return;
+  els.posterTrack.dataset.trackScrolling = 'true';
+}
+
+function clearTrackScrolling() {
+  if (!els.posterTrack) return;
+  delete els.posterTrack.dataset.trackScrolling;
+}
+
+function syncPosterAutoPause() {
+  if (!els.poster) return;
+  if (state.isPageHidden || state.isPosterOffscreen) {
+    els.poster.dataset.autoPaused = 'true';
+  } else {
+    delete els.poster.dataset.autoPaused;
+  }
+}
+
+function initPosterVisibilityPause() {
+  if (!els.poster) return;
+  state.isPageHidden = Boolean(document.hidden);
+  state.isPosterOffscreen = false;
+
+  document.addEventListener('visibilitychange', () => {
+    state.isPageHidden = Boolean(document.hidden);
+    syncPosterAutoPause();
+  });
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    state.posterVisibilityObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[entries.length - 1];
+        if (!entry) return;
+        state.isPosterOffscreen = !entry.isIntersecting;
+        syncPosterAutoPause();
+      },
+      { threshold: 0 },
+    );
+    state.posterVisibilityObserver.observe(els.poster);
+  }
+
+  syncPosterAutoPause();
+}
+
 function scrollTrackToDay(dayIndex, { instant = false } = {}) {
   const targetSlide = state.slideEls[dayIndex];
   if (!els.posterTrack || !targetSlide) return;
@@ -1048,6 +1132,7 @@ function scrollTrackToDay(dayIndex, { instant = false } = {}) {
   if (delta <= 1) {
     state.pendingDayIndex = null;
     state.pendingScrollOrigin = null;
+    clearTrackScrolling();
     return;
   }
 
@@ -1055,6 +1140,7 @@ function scrollTrackToDay(dayIndex, { instant = false } = {}) {
     state.pendingDayIndex = null;
     state.pendingScrollOrigin = null;
     state.isProgrammaticSnap = true;
+    clearTrackScrolling();
     els.posterTrack.scrollTo({ left: targetLeft, behavior: 'auto' });
     requestAnimationFrame(() => {
       state.isProgrammaticSnap = false;
@@ -1065,6 +1151,7 @@ function scrollTrackToDay(dayIndex, { instant = false } = {}) {
   state.pendingDayIndex = dayIndex;
   state.pendingScrollOrigin = els.posterTrack.scrollLeft;
   state.pendingStartedAt = performance.now();
+  markTrackScrolling();
   els.posterTrack.scrollTo({ left: targetLeft, behavior: 'smooth' });
 }
 
@@ -1110,6 +1197,9 @@ function handleTrackSettled() {
   }
 
   const settledIdx = getNearestTrackIndex();
+  clearTimeout(state.trackSettleTimer);
+  state.trackSettleTimer = null;
+  clearTrackScrolling();
   state.pendingDayIndex = null;
   state.pendingScrollOrigin = null;
 
@@ -1144,8 +1234,32 @@ function initPosterCarousel() {
 
   const supportsScrollEnd = 'onscrollend' in window;
 
+  const onTrackGestureStart = (e) => {
+    if (e.target instanceof Element && e.target.closest('button, a, input')) return;
+    clearTimeout(state.trackSettleTimer);
+    state.trackSettleTimer = null;
+    markTrackScrolling();
+  };
+
+  const onTrackGestureEnd = () => {
+    if (els.posterTrack?.dataset.trackScrolling !== 'true') return;
+    clearTimeout(state.trackSettleTimer);
+    state.trackSettleTimer = setTimeout(handleTrackSettled, 180);
+  };
+
+  els.posterTrack.addEventListener('pointerdown', onTrackGestureStart, { passive: true });
+  els.posterTrack.addEventListener('touchstart', onTrackGestureStart, { passive: true });
+  els.posterTrack.addEventListener('pointerup', onTrackGestureEnd, { passive: true });
+  els.posterTrack.addEventListener('pointercancel', onTrackGestureEnd, { passive: true });
+  els.posterTrack.addEventListener('touchend', onTrackGestureEnd, { passive: true });
+  els.posterTrack.addEventListener('touchcancel', onTrackGestureEnd, { passive: true });
+
   els.posterTrack.addEventListener('scroll', () => {
     if (state.isProgrammaticSnap) return;
+
+    markTrackScrolling();
+    clearTimeout(state.trackSettleTimer);
+    state.trackSettleTimer = null;
 
     if (state.pendingDayIndex === null) {
       if (state.trackScrollRaf === null) {
@@ -1163,7 +1277,6 @@ function initPosterCarousel() {
     }
 
     if (!supportsScrollEnd) {
-      clearTimeout(state.trackSettleTimer);
       state.trackSettleTimer = setTimeout(handleTrackSettled, 140);
     }
   }, { passive: true });
@@ -2015,18 +2128,16 @@ function bindEvents() {
     }
   });
 
+  const handleMotionToggle = () => {
+    state.motionPaused = !state.motionPaused;
+    syncMotionState({ announce: true });
+  };
+
   if (els.motionToggleBtn) {
-    els.motionToggleBtn.addEventListener('click', () => {
-      state.motionPaused = !state.motionPaused;
-      els.poster.dataset.motion = state.motionPaused ? 'paused' : 'running';
-      els.motionToggleBtn.dataset.paused = String(state.motionPaused);
-      els.motionToggleLabel.textContent = state.motionPaused ? 'Animar' : 'Pausar';
-      if (state.motionPaused) {
-        els.poster.style.setProperty('--poster-px', '0');
-        els.poster.style.setProperty('--poster-py', '0');
-      }
-      announcePolite(state.motionPaused ? 'Animaciones de la placa pausadas' : 'Animaciones de la placa activadas');
-    });
+    els.motionToggleBtn.addEventListener('click', handleMotionToggle);
+  }
+  if (els.posterMotionToggleBtn) {
+    els.posterMotionToggleBtn.addEventListener('click', handleMotionToggle);
   }
 
   const hexResetTimers = new WeakMap();
@@ -2285,8 +2396,10 @@ async function initDailyQuote() {
 
 function init() {
   cacheElements();
+  syncMotionState();
   bindEvents();
   initPosterCarousel();
+  initPosterVisibilityPause();
   initDailyQuote();
   initPosterParallax();
   initInstallFlow();
