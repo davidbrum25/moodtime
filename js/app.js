@@ -14,13 +14,13 @@ import {
   formatVisibility,
   formatUvLevel,
   formatClockTime,
-} from './stages.js?v=9';
+} from './stages.js';
 
 import {
   fetchWeather,
   searchCities,
   reverseGeocode,
-} from './weather-api.js?v=9';
+} from './weather-api.js';
 
 import {
   DEFAULT_CITY,
@@ -37,7 +37,7 @@ import {
   saveUnit,
   formatLocationSubtitle,
   requestBrowserPosition,
-} from './location.js?v=9';
+} from './location.js';
 
 const state = {
   location: null,
