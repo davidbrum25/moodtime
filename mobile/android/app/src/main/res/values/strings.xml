@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Moodtime</string>
+    <string name="widget_name">Moodtime Weather</string>
+    <string name="widget_description">Live atmospheric stage, temperature, wind, and rain probability.</string>
+    <string name="widget_refresh_desc">Refresh weather</string>
+    <string name="widget_placeholder_city">Moodtime</string>
+    <string name="widget_placeholder_stage">01 · ATMOSPHERE</string>
+    <string name="widget_placeholder_condition">Open app to sync</string>
+    <string name="channel_alerts_name">Severe Weather Alerts</string>
+    <string name="channel_alerts_desc">Storm, high rain probability, and extreme UV alerts.</string>
+    <string name="channel_brief_name">Daily Brief</string>
+    <string name="channel_brief_desc">Daily morning atmospheric summary.</string>
+</resources>

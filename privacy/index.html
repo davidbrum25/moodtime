@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Política de Privacidad · Privacy Policy · Moodtime · BRUSAN</title>
+  <meta name="description" content="Política de privacidad bilingüe (ES/EN) de Moodtime (ar.brusan.moodtime): cero cuentas, cero anuncios, cero rastreo y procesamiento local de sensores y cámara.">
+  <meta name="author" content="David Brum · BRUSAN">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://brusan.ar/moodtime/privacy/">
+
+  <link rel="icon" href="../assets/branding/moodtime_favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#121110">
+  <meta name="color-scheme" content="dark">
+
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://brusan.ar/moodtime/privacy/">
+  <meta property="og:title" content="Política de Privacidad · Privacy Policy · Moodtime">
+  <meta property="og:description" content="Moodtime (ar.brusan.moodtime) — cero anuncios, cero rastreo, cero cuentas. Transparencia total sobre ubicación, sensores, cámara, notificaciones y widgets.">
+  <meta property="og:image" content="https://brusan.ar/assets/og/moodtime.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="es_AR">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:site_name" content="BRUSAN">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Política de Privacidad · Privacy Policy · Moodtime">
+  <meta name="twitter:description" content="Moodtime (ar.brusan.moodtime) — cero anuncios, cero rastreo, cero cuentas. Datos procesados localmente en tu dispositivo.">
+  <meta name="twitter:image" content="https://brusan.ar/assets/og/moodtime.jpg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --color-bg: #121110;
+      --color-surface: #24201B;
+      --color-surface-deep: #1A1714;
+      --color-text: #F4F1EA;
+      --color-text-muted: #C7C0B4;
+      --color-accent: #D4A359;
+      --color-accent-soft: rgba(212, 163, 89, 0.14);
+      --color-cobalt: #2589BD;
+      --color-cobalt-text: #58C2F5;
+      --color-border: rgba(244, 241, 234, 0.14);
+      --color-border-accent: rgba(212, 163, 89, 0.45);
+      --color-border-cobalt: rgba(37, 137, 189, 0.55);
+      --font-display: "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-card: 0;
+      --radius-pill: 9999px;
+      --max-width: 54rem;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      scroll-behavior: smooth;
+      background-color: var(--color-bg);
+    }
+
+    body {
+      margin: 0;
+      min-height: 100svh;
+      background-color: var(--color-bg);
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-size: 1rem;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    .skip-link:focus-visible {
+      position: fixed;
+      inset-block-start: 0.75rem;
+      inset-inline-start: 0.75rem;
+      z-index: 100;
+      padding: 0.75rem 1.25rem;
+      background: var(--color-bg);
+      color: var(--color-text);
+      border: 2px solid var(--color-accent);
+      border-radius: var(--radius-pill);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    :where(a:any-link):focus-visible {
+      outline: 2px solid var(--color-text);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 2px var(--color-bg);
+    }
+
+    .topbar {
+      border-block-end: 1px solid var(--color-border);
+      background-color: var(--color-bg);
+      padding-block: 1rem;
+      padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+    }
+
+    .topbar-inner {
+      max-inline-size: var(--max-width);
+      margin-inline: auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      min-inline-size: 0;
+    }
+
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 2rem;
+      text-decoration: none;
+    }
+
+    .brand-sep {
+      inline-size: 1px;
+      block-size: 1rem;
+      background-color: var(--color-border);
+      flex-shrink: 0;
+    }
+
+    .brand-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-display);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--color-text-muted);
+    }
+
+    .dot-cobalt {
+      inline-size: 0.5rem;
+      block-size: 0.5rem;
+      border-radius: var(--radius-pill);
+      background-color: var(--color-cobalt);
+      flex-shrink: 0;
+    }
+
+    .back-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-block-size: 2.25rem;
+      padding: 0.4rem 1rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--color-border-accent);
+      color: var(--color-text);
+      text-decoration: none;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .back-pill:hover {
+      background-color: var(--color-accent-soft);
+      border-color: var(--color-accent);
+    }
+
+    main {
+      padding-block: clamp(2rem, 5vw, 3.75rem) clamp(3rem, 6vw, 5rem);
+      padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+    }
+
+    .shell {
+      max-inline-size: var(--max-width);
+      margin-inline: auto;
+    }
+
+    .privacy-card {
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-block-start: 3px solid var(--color-accent);
+      border-radius: var(--radius-card);
+      padding: clamp(1.5rem, 4vw, 3rem);
+    }
+
+    .doc-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 0 0 0.75rem;
+      font-family: var(--font-display);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--color-cobalt-text);
+    }
+
+    h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.85rem, 1.35rem + 2vw, 2.75rem);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      color: var(--color-text);
+    }
+
+    .doc-meta {
+      margin: 0.85rem 0 0;
+      color: var(--color-text-muted);
+      font-size: 0.9375rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .lang-nav {
+      margin-block-start: 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+    }
+
+    .lang-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-block-size: 2.25rem;
+      padding: 0.45rem 1.05rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--color-border);
+      background-color: var(--color-surface-deep);
+      color: var(--color-text);
+      text-decoration: none;
+      font-family: var(--font-display);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .lang-pill--primary {
+      border-color: var(--color-border-accent);
+      color: var(--color-accent);
+    }
+
+    .lang-pill--cobalt {
+      border-color: var(--color-border-cobalt);
+      color: var(--color-cobalt-text);
+    }
+
+    .lang-pill:hover {
+      background-color: var(--color-bg);
+    }
+
+    .facts-grid {
+      margin: 2rem 0 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+      gap: 1px;
+      background-color: var(--color-border);
+      border: 1px solid var(--color-border);
+    }
+
+    .fact {
+      background-color: var(--color-surface-deep);
+      padding: 0.95rem 1.05rem;
+    }
+
+    .fact dt {
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--color-text-muted);
+      margin-block-end: 0.25rem;
+    }
+
+    .fact dd {
+      margin: 0;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--color-text);
+      overflow-wrap: anywhere;
+    }
+
+    .policy-section {
+      margin-block-start: 2.5rem;
+      padding-block-start: 2rem;
+      border-block-start: 1px solid var(--color-border);
+    }
+
+    .policy-section--en {
+      border-block-start: 2px solid var(--color-cobalt);
+    }
+
+    .section-tag {
+      display: inline-block;
+      margin: 0 0 0.5rem;
+      padding: 0.22rem 0.65rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--color-border-accent);
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--color-accent);
+    }
+
+    .section-tag--cobalt {
+      border-color: var(--color-border-cobalt);
+      color: var(--color-cobalt-text);
+    }
+
+    h2 {
+      margin: 0.25rem 0 0.9rem;
+      font-family: var(--font-display);
+      font-size: clamp(1.35rem, 1.15rem + 0.75vw, 1.75rem);
+      font-weight: 800;
+      line-height: 1.2;
+      letter-spacing: -0.015em;
+      color: var(--color-text);
+    }
+
+    h3 {
+      margin: 1.65rem 0 0.5rem;
+      font-family: var(--font-display);
+      font-size: 1.1rem;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--color-accent);
+    }
+
+    .policy-section--en h3 {
+      color: var(--color-cobalt-text);
+    }
+
+    p {
+      margin: 0 0 0.95rem;
+      max-inline-size: 68ch;
+      color: var(--color-text-muted);
+    }
+
+    p strong, li strong {
+      color: var(--color-text);
+      font-weight: 600;
+    }
+
+    ul {
+      margin: 0.4rem 0 1rem;
+      padding-inline-start: 1.25rem;
+      max-inline-size: 68ch;
+      color: var(--color-text-muted);
+    }
+
+    li {
+      margin-block-end: 0.65rem;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      padding: 0.1rem 0.35rem;
+      background-color: var(--color-bg);
+      border: 1px solid var(--color-border);
+      color: var(--color-text);
+      overflow-wrap: anywhere;
+    }
+
+    a {
+      color: var(--color-accent);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 0.2em;
+    }
+
+    .policy-section--en a {
+      color: var(--color-cobalt-text);
+    }
+
+    a:hover {
+      color: var(--color-text);
+    }
+
+    .contact-panel {
+      margin-block-start: 2.5rem;
+      padding: 1.35rem 1.5rem;
+      background-color: var(--color-surface-deep);
+      border: 1px solid var(--color-border-accent);
+      border-radius: var(--radius-card);
+    }
+
+    .contact-panel h2 {
+      font-size: 1.2rem;
+      margin-block-start: 0;
+      color: var(--color-accent);
+    }
+
+    .contact-panel p {
+      margin-block-end: 0;
+    }
+
+    footer {
+      border-block-start: 1px solid var(--color-border);
+      padding-block: 1.75rem 2.25rem;
+      padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+      color: var(--color-text-muted);
+      font-size: 0.85rem;
+    }
+
+    .footer-inner {
+      max-inline-size: var(--max-width);
+      margin-inline: auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+    }
+
+    .footer-inner p {
+      margin: 0;
+    }
+
+    @media (pointer: coarse) {
+      .back-pill, .lang-pill {
+        min-block-size: 2.75rem;
+        padding-inline: 1.15rem;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+    }
+
+    @media (forced-colors: active) {
+      .privacy-card, .facts-grid, .fact, .contact-panel, code {
+        border: 1px solid CanvasText;
+      }
+      :where(a:any-link):focus-visible {
+        outline: 2px solid Highlight;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link visually-hidden" href="#privacy-title">Saltar al contenido principal / Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a class="brand-link" href="https://brusan.ar/" aria-label="BRUSAN Inicio / Home">
+          <img src="../assets/branding/brusan_logo_blanco.svg" alt="BRUSAN" width="106" height="18">
+        </a>
+        <span class="brand-sep" aria-hidden="true"></span>
+        <span class="brand-eyebrow">
+          <span class="dot-cobalt" aria-hidden="true"></span>
+          <span>MOODTIME · PRIVACY</span>
+        </span>
+      </div>
+      <a class="back-pill" href="../">← Moodtime</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="shell">
+      <article class="privacy-card" aria-labelledby="privacy-title">
+        <p class="doc-eyebrow">
+          <span class="dot-cobalt" aria-hidden="true"></span>
+          <span>POLÍTICA DE PRIVACIDAD · PRIVACY POLICY</span>
+        </p>
+        <h1 id="privacy-title" tabindex="-1">Moodtime · <code>ar.brusan.moodtime</code></h1>
+        <p class="doc-meta">Última actualización / Last updated: 26 de diciembre de 2026 (December 26, 2026) · Desarrollador / Developer: David Brum / BRUSAN</p>
+
+        <nav class="lang-nav" aria-label="Idioma / Language">
+          <a class="lang-pill lang-pill--primary" href="#politica-es">Español (ES)</a>
+          <a class="lang-pill lang-pill--cobalt" href="#policy-en">English (EN)</a>
+        </nav>
+
+        <dl class="facts-grid">
+          <div class="fact">
+            <dt>App ID</dt>
+            <dd><code>ar.brusan.moodtime</code></dd>
+          </div>
+          <div class="fact">
+            <dt>Modelo / Price</dt>
+            <dd>Gratis · Free</dd>
+          </div>
+          <div class="fact">
+            <dt>Anuncios / Ads</dt>
+            <dd>0 · Ninguno</dd>
+          </div>
+          <div class="fact">
+            <dt>Cuentas / Accounts</dt>
+            <dd>No requeridas</dd>
+          </div>
+          <div class="fact">
+            <dt>Contacto / Contact</dt>
+            <dd><a href="mailto:info.brusan@gmail.com">info.brusan@gmail.com</a></dd>
+          </div>
+        </dl>
+
+        <section id="politica-es" class="policy-section" lang="es" aria-labelledby="heading-es">
+          <span class="section-tag">ES · Español</span>
+          <h2 id="heading-es">1. Resumen: cero rastreo, cero cuentas, cero anuncios</h2>
+          <p><strong>Moodtime</strong> (identificador <code>ar.brusan.moodtime</code>, desarrollada por <strong>David Brum / BRUSAN</strong>) es una aplicación meteorológica editorial 100% gratuita. No requiere crear una cuenta, no contiene anuncios, no integra SDKs de publicidad ni analítica de terceros y no recopila, vende ni comparte datos personales identificables.</p>
+
+          <h3>2. Ubicación en primer plano y consultas de red</h3>
+          <p>Moodtime solo solicita acceso a la ubicación mientras usás la app (en primer plano, nunca rastreo continuo en segundo plano) cuando elegís detectar tu ciudad mediante GPS. También podés buscar o seleccionar ciudades manualmente sin conceder permisos de ubicación.</p>
+          <ul>
+            <li><strong>Open-Meteo (<code>api.open-meteo.com</code> y <code>geocoding-api.open-meteo.com</code>):</strong> las coordenadas de la ciudad elegida (o el texto que ingresás en el buscador) se envían de forma cifrada por HTTPS únicamente para obtener el pronóstico meteorológico y el listado de ciudades.</li>
+            <li><strong>Geocodificación inversa (<code>api.bigdatacloud.net</code> y respaldo <code>nominatim.openstreetmap.org</code>):</strong> cuando activás GPS, enviamos únicamente las coordenadas para resolver el nombre de tu localidad o región.</li>
+            <li><strong>Frases editoriales diarias (<code>brusan.ar/assets/data/daily-quotes.json</code>):</strong> consulta de solo lectura para mostrar la frase del día, sin cookies ni identificadores de usuario. Incluye respaldo local integrado para funcionar sin conexión.</li>
+          </ul>
+          <p>Ninguna coordenada ni consulta se almacena en servidores de BRUSAN ni se vincula con tu identidad personal o identificador del dispositivo.</p>
+
+          <h3>3. Cámara del Cielo (Sky Camera) y Fototeca</h3>
+          <p>El acceso a la cámara y a la galería/fototeca es completamente opcional y se utiliza únicamente cuando abrís <strong>Sky Camera</strong> para tomar o elegir una foto y superponer la telemetría visual de Arena &amp; Silicio.</p>
+          <ul>
+            <li>Las imágenes se procesan <strong>100% en tu dispositivo</strong>.</li>
+            <li>Moodtime <strong>nunca</strong> sube, transmite ni respalda tus fotos en ningún servidor externo.</li>
+            <li>Cuando guardás una foto, se almacena localmente mediante <code>MediaStore</code> (Android) o <code>PHPhotoLibrary</code> (iOS). Una imagen solo sale de tu teléfono si vos elegís tocar <em>Compartir</em> y la enviás a través de otra aplicación.</li>
+          </ul>
+
+          <h3>4. Sensores del dispositivo</h3>
+          <p>En dispositivos compatibles, Moodtime lee en tiempo real el <strong>barómetro</strong> (presión atmosférica, tendencia y altitud estimada), el <strong>giroscopio / movimiento</strong> (efecto parallax sutil), el <strong>magnetómetro / brújula</strong> (orientación del viento y acimut solar) y, en equipos Android compatibles, el <strong>sensor de luz ambiental</strong> (<code>lux</code>). Todas las lecturas se procesan exclusivamente en la memoria local del teléfono (con una referencia local de presión guardada en el dispositivo para calcular la tendencia) y nunca se transmiten fuera de él.</p>
+
+          <h3>5. Notificaciones locales y widgets de pantalla de inicio</h3>
+          <ul>
+            <li><strong>Alertas locales sin servidor de push:</strong> los avisos de tormenta, probabilidad de lluvia, índice UV alto y el resumen matutino opcional se evalúan y programan localmente en tu dispositivo (<code>POST_NOTIFICATIONS</code> en Android y notificaciones locales en iOS). Moodtime no utiliza servidores de notificaciones push remotas ni recopila tokens FCM/APNs.</li>
+            <li><strong>Actualización periódica opcional:</strong> si activás alertas o el widget, el sistema puede ejecutar una actualización en segundo plano (WorkManager en Android / <code>BGAppRefreshTask</code> en iOS) que consulta Open-Meteo directamente desde tu equipo usando las coordenadas de tu última ciudad guardada.</li>
+            <li><strong>Widgets nativos:</strong> el widget de Android (<code>AppWidget</code> mediante <code>SharedPreferences</code>) y el widget de iOS (<code>WidgetKit</code> mediante App Group <code>group.ar.brusan.moodtime</code>) almacenan únicamente el último resumen climático de manera local en el dispositivo.</li>
+          </ul>
+
+          <h3>6. Almacenamiento local, eliminación y menores</h3>
+          <p>Tus preferencias (unidades °C/°F, idioma, ciudades favoritas y recientes, caché de clima, configuración de alertas y línea base barométrica) residen únicamente en tu teléfono. Podés eliminar toda la información en cualquier momento borrando los datos de la app o desinstalando Moodtime. La aplicación no recopila intencionalmente datos personales de menores de edad ni de ningún usuario.</p>
+
+          <h3>7. Cambios en esta política</h3>
+          <p>Si incorporamos funciones que modifiquen el tratamiento de datos, actualizaremos esta página pública (<code>https://brusan.ar/moodtime/privacy/</code>) e indicaremos la nueva fecha de revisión.</p>
+        </section>
+
+        <section id="policy-en" class="policy-section policy-section--en" lang="en" aria-labelledby="heading-en">
+          <span class="section-tag section-tag--cobalt">EN · English</span>
+          <h2 id="heading-en">1. Summary: Zero Tracking, Zero Accounts, Zero Ads</h2>
+          <p><strong>Moodtime</strong> (App ID <code>ar.brusan.moodtime</code>, developed by <strong>David Brum / BRUSAN</strong>) is a 100% free editorial weather application. It requires no user account, displays no advertisements, contains zero third-party ad or analytics SDKs, and does not collect, sell, or share personally identifiable information.</p>
+
+          <h3>2. Foreground Geolocation &amp; Network Requests</h3>
+          <p>Moodtime only requests foreground location access (never continuous background location tracking) when you tap GPS to detect your current city. You can also search for or pick cities manually without granting any location permission.</p>
+          <ul>
+            <li><strong>Open-Meteo (<code>api.open-meteo.com</code> and <code>geocoding-api.open-meteo.com</code>):</strong> coordinates for your chosen city (or search text) are sent over encrypted HTTPS solely to retrieve weather forecasts and matching city names.</li>
+            <li><strong>Reverse Geocoding (<code>api.bigdatacloud.net</code> with fallback to <code>nominatim.openstreetmap.org</code>):</strong> when you use GPS detection, coordinates are sent strictly to resolve the human-readable city and region label.</li>
+            <li><strong>Daily Editorial Quotes (<code>brusan.ar/assets/data/daily-quotes.json</code>):</strong> read-only request to display the daily quote with no cookies or user identifiers, falling back to bundled offline quotes.</li>
+          </ul>
+          <p>Coordinates and queries are never stored on BRUSAN servers and are never linked to your personal identity or device advertising identifiers.</p>
+
+          <h3>3. On-Device Sky Camera &amp; Photo Library</h3>
+          <p>Camera and photo library access are completely optional and used only when you open <strong>Sky Camera</strong> to capture or select a photo and composite the Arena &amp; Silicio weather overlay.</p>
+          <ul>
+            <li>All photo compositing happens <strong>100% locally on your device</strong>.</li>
+            <li>Moodtime <strong>never</strong> uploads, transmits, or backs up your photos to any remote server.</li>
+            <li>Saving writes locally via Android <code>MediaStore</code> or iOS <code>PHPhotoLibrary</code>. A photo only leaves your device if you explicitly tap <em>Share</em> and choose another app.</li>
+          </ul>
+
+          <h3>4. On-Device Sensors</h3>
+          <p>On supported hardware, Moodtime reads the <strong>barometer</strong> (atmospheric pressure, trend, and estimated altitude), <strong>gyroscope / device motion</strong> (subtle parallax), <strong>magnetometer / compass</strong> (wind and solar azimuth), and—on supported Android devices—the <strong>ambient light sensor</strong> (<code>lux</code>). Sensor readings are processed strictly locally in device memory (with an optional local pressure baseline persisted on-device for trend calculations) and are never transmitted off-device.</p>
+
+          <h3>5. On-Device Local Notifications &amp; Home Screen Widgets</h3>
+          <ul>
+            <li><strong>Local alerts without a push server:</strong> storm, rain probability, high UV alerts, and the optional daily morning brief are evaluated and scheduled locally on-device (Android <code>POST_NOTIFICATIONS</code> and iOS local notifications). Moodtime operates zero remote push notification servers and collects no FCM/APNs push tokens.</li>
+            <li><strong>Optional periodic background refresh:</strong> when alerts or widgets are enabled, the OS may run periodic refreshes (Android WorkManager / iOS <code>BGAppRefreshTask</code>) that query Open-Meteo directly from your device using your saved city coordinates.</li>
+            <li><strong>Native widgets:</strong> the Android Home Screen widget (<code>AppWidget</code> via local <code>SharedPreferences</code>) and iOS WidgetKit extension (via App Group <code>group.ar.brusan.moodtime</code>) store only the latest weather snapshot locally on your device.</li>
+          </ul>
+
+          <h3>6. Local Storage, Deletion &amp; Children's Privacy</h3>
+          <p>Preferences (temperature unit °C/°F, language, favorites, recent cities, weather cache, alert toggles, and barometer baseline) remain strictly on your device. You can permanently erase all locally stored data at any time by clearing the app's storage or uninstalling Moodtime. Moodtime does not knowingly collect personal data from children or any user.</p>
+
+          <h3>7. Changes to This Policy</h3>
+          <p>Any future update affecting how data is handled will be published at <code>https://brusan.ar/moodtime/privacy/</code> with an updated revision date.</p>
+        </section>
+
+        <section class="contact-panel" aria-labelledby="contact-heading">
+          <h2 id="contact-heading">Contacto / Contact</h2>
+          <p>Consultas sobre privacidad / Privacy inquiries: <a href="mailto:info.brusan@gmail.com">info.brusan@gmail.com</a> · <a href="https://brusan.ar/moodtime/">brusan.ar/moodtime</a> · <a href="https://brusan.ar/">brusan.ar</a></p>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <p>© 2026 BRUSAN · David Brum · Moodtime (<code>ar.brusan.moodtime</code>)</p>
+      <p><a href="../">Moodtime</a> · <a href="mailto:info.brusan@gmail.com">info.brusan@gmail.com</a></p>
+    </div>
+  </footer>
+</body>
+</html>

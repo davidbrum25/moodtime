@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="moodtime_carbon">#121110</color>
+    <color name="moodtime_surface">#24201B</color>
+    <color name="moodtime_border">#302C27</color>
+    <color name="moodtime_arena">#F4F1EA</color>
+    <color name="moodtime_muted">#A8A196</color>
+    <color name="moodtime_dorado">#D4A359</color>
+    <color name="moodtime_cobalto">#2589BD</color>
+    <color name="ic_launcher_background">#121110</color>
+</resources>

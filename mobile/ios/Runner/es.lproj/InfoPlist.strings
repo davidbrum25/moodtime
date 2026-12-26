@@ -1,0 +1,8 @@
+/* Cadenas localizadas en español de Info.plist para Moodtime */
+"CFBundleDisplayName" = "Moodtime";
+"CFBundleName" = "Moodtime";
+"NSLocationWhenInUseUsageDescription" = "Moodtime usa tu ubicación solo mientras utilizas la app para obtener el clima local en tiempo real y el pronóstico atmosférico. Las coordenadas no se almacenan en servidores remotos.";
+"NSCameraUsageDescription" = "Moodtime usa la cámara únicamente en tu dispositivo para fotografiar el cielo con una superposición meteorológica en vivo.";
+"NSPhotoLibraryAddUsageDescription" = "Moodtime guarda en tu fototeca las capturas de Sky Camera y los pósters editoriales del clima cuando eliges Guardar.";
+"NSPhotoLibraryUsageDescription" = "Moodtime accede a las fotos que seleccionas en tu dispositivo para aplicar superposiciones climáticas sin subir imágenes a ningún servidor.";
+"NSMotionUsageDescription" = "Moodtime lee los sensores de movimiento y barómetro de tu dispositivo para el paralaje atmosférico 3D, la brújula en vivo y la tendencia de presión local.";

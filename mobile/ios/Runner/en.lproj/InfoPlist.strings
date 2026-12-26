@@ -1,0 +1,8 @@
+/* English localized Info.plist strings for Moodtime */
+"CFBundleDisplayName" = "Moodtime";
+"CFBundleName" = "Moodtime";
+"NSLocationWhenInUseUsageDescription" = "Moodtime uses your location only while using the app to fetch live local weather and atmospheric forecasts. Coordinates are not stored remotely.";
+"NSCameraUsageDescription" = "Moodtime uses the camera only on your device so you can photograph the sky with a live weather overlay.";
+"NSPhotoLibraryAddUsageDescription" = "Moodtime saves exported Sky Camera photos and editorial weather posters to your photo library when you choose Save.";
+"NSPhotoLibraryUsageDescription" = "Moodtime accesses your selected photos on your device so you can apply weather overlays without uploading images anywhere.";
+"NSMotionUsageDescription" = "Moodtime reads motion and barometer sensors on your device for 3D atmospheric parallax, live compass heading, and local pressure trends.";
