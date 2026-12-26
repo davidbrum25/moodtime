@@ -3465,6 +3465,68 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .section-head--hourly {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 1rem;
+  }
+
+  .hourly-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-inline-start: auto;
+  }
+
+  .hourly-scroll-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .hourly-scroll-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: var(--tap);
+    min-block-size: var(--tap);
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+    background: rgba(36, 32, 27, 0.70);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(244, 241, 234, 0.14);
+    box-shadow: var(--shadow-paper-sm);
+    color: var(--color-text-light);
+    touch-action: manipulation;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out),
+      box-shadow var(--dur-2) var(--ease-out),
+      transform var(--dur-1) var(--ease-out),
+      opacity var(--dur-1) var(--ease-out);
+  }
+
+  .hourly-scroll-btn:hover:not(:disabled) {
+    background: rgba(212, 163, 89, 0.16);
+    border-color: var(--color-border-accent);
+    color: #FFFFFF;
+    box-shadow: var(--shadow-paper-hover);
+    transform: translateY(-1.5px);
+  }
+
+  .hourly-scroll-btn:active:not(:disabled) {
+    transform: translateY(1px) scale(0.97);
+    box-shadow: var(--shadow-paper-press);
+  }
+
+  .hourly-scroll-btn:disabled {
+    opacity: 0.32;
+    cursor: default;
+    box-shadow: none;
+  }
+
   /* 24h Hourly Timeline (Glassmorphism strip over grain + dynamic scroll fade hints) */
   .hourly-strip {
     display: grid;
@@ -3510,7 +3572,12 @@
     }
   }
 
+  .hourly-strip:focus-visible {
+    --focus-shadow-base: var(--shadow-paper-md);
+  }
+
   .hourly-item {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -3704,12 +3771,21 @@
 
   @media (max-width: 560px) {
     .daily-row-btn {
+      position: relative;
       grid-template-columns: minmax(4.75rem, 6rem) 1.75rem minmax(0, 1fr);
       padding-inline: 0.9rem;
     }
 
     .daily-cond {
-      display: none;
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      white-space: nowrap;
     }
   }
 

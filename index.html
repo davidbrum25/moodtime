@@ -342,7 +342,14 @@
         </section>
 
         <!-- Non-blocking status / fallback / offline banner -->
-        <div class="status-banner" id="status-banner" hidden>
+        <div
+          class="status-banner"
+          id="status-banner"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          hidden
+        >
           <p class="status-banner-msg" id="status-banner-msg"></p>
           <div class="status-banner-actions" id="status-banner-actions"></div>
         </div>
@@ -420,11 +427,45 @@
 
         <!-- 24-Hour Timeline -->
         <section class="weather-section" aria-labelledby="hourly-heading">
-          <div class="section-head scroll-reveal">
+          <div class="section-head section-head--hourly scroll-reveal">
             <h2 class="section-title" id="hourly-heading">próximas <strong>horas</strong></h2>
-            <span class="section-meta" id="hourly-meta">Próximas 24h</span>
+            <div class="hourly-head-actions">
+              <span class="section-meta" id="hourly-meta">Próximas 24h</span>
+              <div class="hourly-scroll-controls" role="group" aria-label="Desplazar pronóstico por horas">
+                <button
+                  type="button"
+                  class="hourly-scroll-btn"
+                  id="hourly-prev-btn"
+                  aria-label="Horas anteriores"
+                  aria-controls="hourly-list"
+                  disabled
+                >
+                  <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6"/>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="hourly-scroll-btn"
+                  id="hourly-next-btn"
+                  aria-label="Horas siguientes"
+                  aria-controls="hourly-list"
+                  disabled
+                >
+                  <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                    <path d="m9 18 6-6-6-6"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
           </div>
-          <ol class="hourly-strip scroll-reveal" id="hourly-list"></ol>
+          <div
+            class="hourly-strip scroll-reveal"
+            id="hourly-list"
+            tabindex="0"
+            role="region"
+            aria-labelledby="hourly-heading"
+          ></div>
         </section>
 
         <!-- 7-Day Editorial Forecast -->
@@ -534,7 +575,13 @@
             placeholder="Ej. Gualeguaychú, Buenos Aires, Bariloche, Madrid…"
             autofocus
           >
-          <span class="city-search-spinner" id="city-search-status" aria-live="polite"></span>
+          <span
+            class="city-search-spinner"
+            id="city-search-status"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          ></span>
         </div>
       </search>
 
