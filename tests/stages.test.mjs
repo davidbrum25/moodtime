@@ -25,6 +25,7 @@ import {
 } from '../js/stages.js';
 
 import {
+  buildWeatherUrl,
   cleanPlaceName,
   extractReverseCity,
   findCurrentHourIndex,
@@ -304,11 +305,20 @@ test('HTML uses neutral loading splash, preconnect hint, and CSS hides stage swi
   assert.match(html, /<link rel="canonical" href="https:\/\/brusan\.ar\/moodtime\/">/, 'HTML must declare canonical brusan.ar/moodtime/');
   assert.match(html, /<meta property="og:image" content="https:\/\/brusan\.ar\/assets\/og\/moodtime\.jpg">/, 'HTML must declare og:image');
   assert.doesNotMatch(html, /rel="preload"[^>]*paper-tooth\.png/, 'HTML must not preload paper-tooth.png');
-  assert.match(html, /fonts\.googleapis\.com[^>]*media="print"\s+onload="this\.media='all'"/, 'HTML must load Google Fonts asynchronously');
-  assert.match(html, /<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com/, 'HTML must include noscript Google Fonts fallback');
+  assert.match(html, /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*display=swap">/, 'HTML must load Google Fonts stylesheet with display=swap');
+  assert.doesNotMatch(html, /\bonload=/i, 'HTML must not contain inline onload handlers under strict CSP');
   assert.match(html, /href="\.\/styles\.css"/, 'source HTML must reference relative ./styles.css');
   assert.match(html, /src="\.\/js\/app\.js"/, 'source HTML must reference relative ./js/app.js');
   assert.match(html, /id="moodtime-quote-text"/, 'HTML must keep daily quote block');
+
+  const strippedHtml = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+  const h1Count = (strippedHtml.match(/<h1(?=[\s>])/gi) || []).length;
+  const mainCount = (strippedHtml.match(/<main(?=[\s>])/gi) || []).length;
+  assert.equal(h1Count, 1, `HTML must contain exactly one <h1>, found ${h1Count}`);
+  assert.equal(mainCount, 1, `HTML must contain exactly one <main>, found ${mainCount}`);
 
   const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
   assert.match(css, /\.stages-switcher\s*\{\s*display:\s*none;/, 'CSS must hide stages switcher on mobile by default');
@@ -574,8 +584,8 @@ test('esbuild produces content-hashed minified bundles, rewritten dist/index.htm
   assert.ok(distHtml.includes(`href="${result.cssBundleRel}"`), 'dist/index.html must reference hashed CSS bundle');
   assert.ok(distHtml.includes(`src="${result.jsBundleRel}"`), 'dist/index.html must reference hashed JS bundle');
   assert.doesNotMatch(distHtml, /rel="preload"[^>]*paper-tooth\.png/, 'dist/index.html must not preload paper-tooth.png');
-  assert.match(distHtml, /fonts\.googleapis\.com[^>]*media="print"\s+onload="this\.media='all'"/, 'dist/index.html must load Google Fonts asynchronously');
-  assert.match(distHtml, /<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com/, 'dist/index.html must include noscript Google Fonts fallback');
+  assert.match(distHtml, /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*display=swap">/, 'dist/index.html must load Google Fonts stylesheet with display=swap');
+  assert.doesNotMatch(distHtml, /\bonload=/i, 'dist/index.html must not contain inline onload handlers under strict CSP');
 
   // Source JS must stay clean of ?v= query strings and preserve updateViaCache: 'none'
   const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
@@ -611,6 +621,272 @@ test('CSS defines dedicated mobile landscape poster layout with safe-area paddin
     /\.poster-readout,\s*\.poster-slide\[data-layout="split"\]\s*\.poster-readout\s*\{[\s\S]*grid-area:\s*readout;/,
     'CSS mobile landscape must override split readout layout cleanly inside the 3-zone grid',
   );
+});
+
+test('CSS and JS pause adjacent slides at rest and auto-pause offscreen or hidden posters independently of manual motion toggle', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(
+    css,
+    /\.mood-poster\[data-auto-paused="true"\]\s+\.emblem-svg[\s\S]*animation-play-state:\s*paused\s*!important;/,
+    'CSS must pause poster animations when data-auto-paused="true"',
+  );
+  assert.match(
+    css,
+    /\.poster-track:not\(\[data-track-scrolling="true"\]\)\s+\.poster-slide\[data-slide-state="adjacent"\]\s+\.emblem-svg[\s\S]*animation-play-state:\s*paused\s*!important;/,
+    'CSS must pause adjacent slide animations whenever poster-track is not actively scrolling',
+  );
+
+  assert.match(appJs, /els\.posterTrack\.dataset\.trackScrolling\s*=\s*'true'/, 'js/app.js must set data-track-scrolling="true" on active carousel scroll');
+  assert.match(appJs, /delete\s+els\.posterTrack\.dataset\.trackScrolling/, 'js/app.js must clear data-track-scrolling when settled');
+  assert.match(appJs, /document\.addEventListener\(\s*'visibilitychange'/, 'js/app.js must listen to document visibilitychange');
+  assert.match(appJs, /new\s+IntersectionObserver\([\s\S]*observe\(els\.poster\)/, 'js/app.js must observe els.poster with IntersectionObserver');
+  assert.match(appJs, /els\.poster\.dataset\.autoPaused\s*=\s*'true'/, 'js/app.js must set data-auto-paused="true" on .mood-poster');
+  assert.match(appJs, /delete\s+els\.poster\.dataset\.autoPaused/, 'js/app.js must clear data-auto-paused when visible');
+});
+
+test('CSS uses compositor-only windArcFlow keyframes, single-pass emblem drop-shadows, and SVG stages avoid filter primitives', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const stagesJs = fs.readFileSync(path.join(REPO_ROOT, 'js/stages.js'), 'utf8');
+
+  assert.doesNotMatch(css, /stroke-dashoffset/, 'styles.css must not animate or declare stroke-dashoffset keyframes');
+
+  const windArcMatch = css.match(/@keyframes\s+windArcFlow\s*\{([\s\S]*?)\n\s*\}/);
+  assert.ok(windArcMatch, 'styles.css must define @keyframes windArcFlow');
+  assert.match(windArcMatch[1], /transform:/, 'windArcFlow must animate transform');
+  assert.match(windArcMatch[1], /opacity:/, 'windArcFlow must animate opacity');
+  assert.doesNotMatch(windArcMatch[1], /stroke-dashoffset/, 'windArcFlow must not animate stroke-dashoffset');
+
+  const emblemFilterBlocks = [...css.matchAll(/\.emblem-svg--[^{]+\{[^}]*filter:\s*([^;]+);/g)];
+  assert.ok(emblemFilterBlocks.length > 0, 'expected emblem filter rules in styles.css');
+  for (const [, filterValue] of emblemFilterBlocks) {
+    const passes = filterValue.match(/drop-shadow\(/g) || [];
+    assert.ok(passes.length <= 1, `Emblem filter rule must not stack multiple drop-shadow() passes: ${filterValue.trim()}`);
+  }
+
+  assert.doesNotMatch(stagesJs, /<feGaussianBlur\b/, 'js/stages.js must not contain <feGaussianBlur> primitives');
+  assert.doesNotMatch(stagesJs, /<feDropShadow\b/, 'js/stages.js must not contain <feDropShadow> primitives');
+  for (const id of STAGES_ORDER) {
+    const emb = renderStageEmblem(id, 'curr');
+    assert.doesNotMatch(emb, /<feGaussianBlur|<feDropShadow/, `Stage ${id} emblem must not render SVG blur/drop-shadow filters`);
+  }
+});
+
+test('buildWeatherUrl requests trimmed current and hourly variables while keeping all 13 daily variables', () => {
+  const url = new URL(buildWeatherUrl(-33.009412, -58.517249));
+
+  assert.equal(url.origin + url.pathname, 'https://api.open-meteo.com/v1/forecast');
+  assert.equal(url.searchParams.get('latitude'), '-33.0094');
+  assert.equal(url.searchParams.get('longitude'), '-58.5172');
+  assert.equal(url.searchParams.get('timezone'), 'auto');
+  assert.equal(url.searchParams.get('forecast_days'), '7');
+
+  assert.equal(
+    url.searchParams.get('current'),
+    [
+      'temperature_2m',
+      'apparent_temperature',
+      'relative_humidity_2m',
+      'is_day',
+      'weather_code',
+      'cloud_cover',
+      'pressure_msl',
+      'wind_speed_10m',
+      'wind_direction_10m',
+      'wind_gusts_10m',
+      'uv_index',
+    ].join(','),
+  );
+
+  assert.equal(
+    url.searchParams.get('hourly'),
+    [
+      'temperature_2m',
+      'relative_humidity_2m',
+      'precipitation_probability',
+      'weather_code',
+      'is_day',
+      'cloud_cover',
+      'pressure_msl',
+      'visibility',
+    ].join(','),
+  );
+
+  assert.equal(
+    url.searchParams.get('daily'),
+    [
+      'weather_code',
+      'temperature_2m_max',
+      'temperature_2m_min',
+      'apparent_temperature_max',
+      'apparent_temperature_min',
+      'sunrise',
+      'sunset',
+      'uv_index_max',
+      'precipitation_probability_max',
+      'precipitation_sum',
+      'wind_speed_10m_max',
+      'wind_gusts_10m_max',
+      'wind_direction_10m_dominant',
+    ].join(','),
+  );
+});
+
+test('normalizeWeatherPayload reads current.uv_index, falls back to hourly.uv_index, and omits unrendered cached fields', () => {
+  const dates = [
+    '2026-12-07',
+    '2026-12-08',
+    '2026-12-09',
+    '2026-12-10',
+    '2026-12-11',
+    '2026-12-12',
+    '2026-12-13',
+  ];
+
+  const hourlyTime = [];
+  const temp = [];
+  const humidity = [];
+  const precipProb = [];
+  const hWeatherCode = [];
+  const isDay = [];
+  const cloudCover = [];
+  const pressure = [];
+  const visibility = [];
+
+  for (let d = 0; d < dates.length; d += 1) {
+    for (let h = 0; h < 24; h += 1) {
+      hourlyTime.push(`${dates[d]}T${String(h).padStart(2, '0')}:00`);
+      temp.push(16 + d + (h % 6));
+      humidity.push(55 + d);
+      precipProb.push(10);
+      hWeatherCode.push(0);
+      isDay.push(h >= 6 && h <= 19 ? 1 : 0);
+      cloudCover.push(20);
+      pressure.push(1013);
+      visibility.push(20000);
+    }
+  }
+
+  const baseRaw = {
+    timezone: 'America/Argentina/Cordoba',
+    timezone_abbreviation: 'GMT-3',
+    utc_offset_seconds: -10800,
+    current: {
+      time: '2026-12-07T14:15',
+      temperature_2m: 23.4,
+      apparent_temperature: 22.9,
+      relative_humidity_2m: 48,
+      is_day: 1,
+      weather_code: 0,
+      cloud_cover: 15,
+      pressure_msl: 1012,
+      wind_speed_10m: 14,
+      wind_direction_10m: 135,
+      wind_gusts_10m: 22,
+      uv_index: 6.4,
+    },
+    hourly: {
+      time: hourlyTime,
+      temperature_2m: temp,
+      relative_humidity_2m: humidity,
+      precipitation_probability: precipProb,
+      weather_code: hWeatherCode,
+      is_day: isDay,
+      cloud_cover: cloudCover,
+      pressure_msl: pressure,
+      visibility,
+    },
+    daily: {
+      time: dates,
+      weather_code: [0, 1, 2, 3, 0, 1, 0],
+      temperature_2m_max: [26, 25, 24, 23, 25, 26, 27],
+      temperature_2m_min: [14, 13, 12, 13, 14, 14, 15],
+      apparent_temperature_max: [26, 25, 24, 22, 25, 26, 27],
+      apparent_temperature_min: [13, 12, 11, 12, 13, 13, 14],
+      sunrise: dates.map((d) => `${d}T05:38`),
+      sunset: dates.map((d) => `${d}T19:52`),
+      uv_index_max: [8, 7, 6, 5, 8, 8, 9],
+      precipitation_probability_max: [10, 15, 20, 25, 10, 5, 5],
+      precipitation_sum: [0, 0, 0.2, 0.4, 0, 0, 0],
+      wind_speed_10m_max: [18, 16, 14, 20, 17, 15, 14],
+      wind_gusts_10m_max: [28, 25, 22, 31, 26, 23, 22],
+      wind_direction_10m_dominant: [90, 135, 180, 225, 270, 45, 0],
+    },
+  };
+
+  const normalized = normalizeWeatherPayload(baseRaw);
+
+  assert.equal(normalized.current.uvIndex, 6.4);
+  assert.equal('precipitation' in normalized.current, false);
+  assert.equal(normalized.hourly.length, 24);
+  for (const item of normalized.hourly) {
+    assert.equal('windSpeed' in item, false);
+  }
+  assert.equal(normalized.daily.length, 7);
+  for (const day of normalized.daily) {
+    assert.equal(day.hourly.length, 24);
+    for (const item of day.hourly) {
+      assert.equal('windSpeed' in item, false);
+    }
+  }
+
+  // Zero UV index (e.g. nighttime) must be preserved rather than falling back
+  const zeroUvNormalized = normalizeWeatherPayload({
+    ...baseRaw,
+    current: { ...baseRaw.current, uv_index: 0 },
+    hourly: { ...baseRaw.hourly, uv_index: hourlyTime.map(() => 5) },
+  });
+  assert.equal(zeroUvNormalized.current.uvIndex, 0);
+
+  // Fallback to hourly.uv_index[curIdx] when raw.current.uv_index is omitted
+  const { uv_index: _omitted, ...currentWithoutUv } = baseRaw.current;
+  const fallbackUvNormalized = normalizeWeatherPayload({
+    ...baseRaw,
+    current: currentWithoutUv,
+    hourly: { ...baseRaw.hourly, uv_index: hourlyTime.map((_, idx) => (idx === 14 ? 4.2 : 1)) },
+  });
+  assert.equal(fallbackUvNormalized.current.uvIndex, 4.2);
+
+  // Null when neither current.uv_index nor hourly.uv_index is present
+  const missingUvNormalized = normalizeWeatherPayload({
+    ...baseRaw,
+    current: currentWithoutUv,
+  });
+  assert.equal(missingUvNormalized.current.uvIndex, null);
+});
+
+test('_headers enforces strict Content-Security-Policy with default-src self, script-src self, and required API origins', () => {
+  const headersContent = fs.readFileSync(HEADERS_PATH, 'utf8');
+  assert.match(headersContent, /Strict-Transport-Security:\s*max-age=31536000; includeSubDomains; preload/);
+  assert.match(headersContent, /X-Content-Type-Options:\s*nosniff/);
+  assert.match(headersContent, /X-Frame-Options:\s*DENY/);
+  assert.match(headersContent, /Referrer-Policy:\s*strict-origin-when-cross-origin/);
+  assert.match(headersContent, /Permissions-Policy:\s*camera=\(\), geolocation=\(self\)/);
+
+  const cspMatch = headersContent.match(/^\s*Content-Security-Policy:\s*(.+)$/m);
+  assert.ok(cspMatch, '_headers must define Content-Security-Policy under /*');
+  const csp = cspMatch[1].trim();
+
+  assert.match(csp, /(?:^|;\s*)default-src 'self'(?:;|$)/);
+  assert.match(csp, /(?:^|;\s*)script-src 'self'(?:;|$)/);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  assert.match(csp, /style-src 'self' 'unsafe-inline' https:\/\/fonts\.googleapis\.com/);
+  assert.match(csp, /font-src 'self' https:\/\/fonts\.gstatic\.com/);
+  assert.match(csp, /img-src 'self' data: blob:/);
+  for (const origin of [
+    'https://api.open-meteo.com',
+    'https://geocoding-api.open-meteo.com',
+    'https://api.bigdatacloud.net',
+    'https://nominatim.openstreetmap.org',
+    'https://brusan.ar',
+  ]) {
+    assert.ok(csp.includes(origin), `CSP connect-src must include ${origin}`);
+  }
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /base-uri 'self'/);
+  assert.match(csp, /upgrade-insecure-requests/);
 });
 
 test('Carousel slide sync marks inactive slides inert and aria-hidden while preserving focus on #poster-track', () => {
