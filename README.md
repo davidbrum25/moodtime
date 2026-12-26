@@ -26,5 +26,13 @@ El build genera `dist/` con los bundles minificados con content hash en `dist/as
 ## Tests
 
 ```bash
-node --test tests/stages.test.mjs
+npm test
 ```
+
+`npm test` ejecuta `node --test "tests/*.test.mjs"` y descubre automáticamente todos los archivos `tests/<tema>.test.mjs`.
+
+### Convención para nuevos tests
+
+- Creá un archivo nuevo por tema o feature en `tests/<tema>.test.mjs` (por ejemplo, `tests/weather-cache.test.mjs` o `tests/a11y-focus.test.mjs`).
+- **No** agregues tests nuevos al final de `tests/stages.test.mjs` ni modifiques `package.json`: el glob los detecta automáticamente y así se evitan conflictos entre PRs concurrentes.
+- Podés reutilizar utilidades compartidas desde `tests/helpers/repo.mjs` (`REPO_ROOT`, `readRepoFile`, `readJsonFile`, `readPngDimensions` y helpers de contraste WCAG). Los módulos dentro de `tests/helpers/` no se ejecutan como suites de test.
