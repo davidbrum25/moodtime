@@ -94,6 +94,8 @@ function cacheElements() {
   els.posterCityTrigger = document.getElementById('poster-city-trigger');
   els.posterCityName = document.getElementById('poster-city-name');
   els.posterGpsTrigger = document.getElementById('poster-gps-trigger');
+  els.posterMotionToggleBtn = document.getElementById('poster-motion-toggle-btn');
+  els.posterMotionToggleLabel = document.getElementById('poster-motion-toggle-label');
   els.moodtimeMarkBtn = document.getElementById('moodtime-mark-btn');
   els.stageHeading = document.getElementById('stage-heading');
   els.posterScrollCueLabel = document.getElementById('poster-scroll-cue-label');
@@ -737,6 +739,42 @@ function updatePosterSlide(slide, dayIndex, { immediate = false } = {}) {
 function updateAllSlides({ immediate = false } = {}) {
   for (let i = 0; i < state.slideEls.length; i += 1) {
     updatePosterSlide(state.slideEls[i], i, { immediate });
+  }
+}
+
+function syncMotionState({ announce = false } = {}) {
+  const paused = Boolean(state.motionPaused);
+  const mode = paused ? 'paused' : 'running';
+  const labelText = paused ? 'Animar' : 'Pausar';
+  const ariaLabel = paused ? 'Reanudar animaciones' : 'Pausar animaciones';
+
+  document.documentElement.dataset.motion = mode;
+
+  if (els.poster) {
+    els.poster.dataset.motion = mode;
+    if (paused) {
+      els.poster.style.setProperty('--poster-px', '0');
+      els.poster.style.setProperty('--poster-py', '0');
+    }
+  }
+
+  const toggles = [
+    { btn: els.motionToggleBtn, label: els.motionToggleLabel },
+    { btn: els.posterMotionToggleBtn, label: els.posterMotionToggleLabel },
+  ];
+
+  for (const { btn, label } of toggles) {
+    if (!btn) continue;
+    btn.dataset.paused = String(paused);
+    btn.setAttribute('aria-pressed', String(paused));
+    btn.setAttribute('aria-label', ariaLabel);
+    if (label) {
+      label.textContent = labelText;
+    }
+  }
+
+  if (announce) {
+    announcePolite(paused ? 'Animaciones pausadas' : 'Animaciones activadas');
   }
 }
 
@@ -2090,22 +2128,16 @@ function bindEvents() {
     }
   });
 
+  const handleMotionToggle = () => {
+    state.motionPaused = !state.motionPaused;
+    syncMotionState({ announce: true });
+  };
+
   if (els.motionToggleBtn) {
-    els.motionToggleBtn.addEventListener('click', () => {
-      state.motionPaused = !state.motionPaused;
-      els.poster.dataset.motion = state.motionPaused ? 'paused' : 'running';
-      els.motionToggleBtn.dataset.paused = String(state.motionPaused);
-      els.motionToggleLabel.textContent = state.motionPaused ? 'Animar' : 'Pausar';
-      els.motionToggleBtn.setAttribute(
-        'aria-label',
-        state.motionPaused ? 'Reanudar animaciones de la placa' : 'Pausar animaciones de la placa',
-      );
-      if (state.motionPaused) {
-        els.poster.style.setProperty('--poster-px', '0');
-        els.poster.style.setProperty('--poster-py', '0');
-      }
-      announcePolite(state.motionPaused ? 'Animaciones de la placa pausadas' : 'Animaciones de la placa activadas');
-    });
+    els.motionToggleBtn.addEventListener('click', handleMotionToggle);
+  }
+  if (els.posterMotionToggleBtn) {
+    els.posterMotionToggleBtn.addEventListener('click', handleMotionToggle);
   }
 
   const hexResetTimers = new WeakMap();
@@ -2364,6 +2396,7 @@ async function initDailyQuote() {
 
 function init() {
   cacheElements();
+  syncMotionState();
   bindEvents();
   initPosterCarousel();
   initPosterVisibilityPause();

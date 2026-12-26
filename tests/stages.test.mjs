@@ -919,6 +919,64 @@ test('Carousel slide sync marks inactive slides inert and aria-hidden while pres
   );
 });
 
+test('HTML, CSS, and JS expose synced mobile poster motion toggle, global pause rules, and static reduced-motion spinner', () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  assert.match(
+    html,
+    /<div class="poster-top">[\s\S]*id="poster-motion-toggle-btn"[\s\S]*aria-pressed="false"[\s\S]*id="poster-motion-toggle-label"/,
+    'index.html must include #poster-motion-toggle-btn inside .poster-top with initial aria-pressed="false"',
+  );
+  assert.match(
+    html,
+    /id="motion-toggle-btn"[\s\S]*aria-pressed="false"/,
+    'index.html must initialize #motion-toggle-btn with aria-pressed="false"',
+  );
+
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  assert.match(
+    css,
+    /\.poster-motion-toggle-btn\s*\{[\s\S]*background:\s*var\(--poster-chip-bg\);[\s\S]*border:\s*1px solid var\(--poster-chip-border\);[\s\S]*color:\s*var\(--poster-ink\);/,
+    'CSS must style .poster-motion-toggle-btn with poster chip tokens',
+  );
+  assert.match(
+    css,
+    /@media\s*\(min-width:\s*960px\)\s*\{[\s\S]*?\.poster-motion-toggle-btn\s*\{\s*display:\s*none;/,
+    'CSS must hide .poster-motion-toggle-btn at >= 960px when .stages-switcher is visible',
+  );
+  assert.match(
+    css,
+    /@media\s*\(orientation:\s*landscape\)\s*and\s*\(max-height:\s*540px\)\s*and\s*\(max-width:\s*1024px\)\s*\{[\s\S]*?\.poster-motion-toggle-btn\s*\{\s*display:\s*inline-flex;/,
+    'CSS must restore .poster-motion-toggle-btn in compact landscape when .stages-switcher is hidden',
+  );
+  assert.match(
+    css,
+    /:root\[data-motion="paused"\]\s*\.topbar-dot,[\s\S]*?:root\[data-motion="paused"\]\s*\.eyebrow-dot,[\s\S]*?:root\[data-motion="paused"\]\s*progress\.loading-spinner:indeterminate[\s\S]*?animation-play-state:\s*paused\s*!important;/,
+    'CSS must pause .topbar-dot, .eyebrow-dot, and loading spinner under :root[data-motion="paused"]',
+  );
+  assert.match(
+    css,
+    /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?progress\.loading-spinner:indeterminate\s*\{[\s\S]*?animation:\s*none;[\s\S]*?--arc-end:\s*158deg;/,
+    'CSS must disable rotation on loading spinner under prefers-reduced-motion: reduce while keeping static arc',
+  );
+
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+  assert.match(
+    appJs,
+    /document\.documentElement\.dataset\.motion\s*=\s*mode;/,
+    'js/app.js must set document.documentElement.dataset.motion',
+  );
+  assert.match(
+    appJs,
+    /btn\.setAttribute\('aria-pressed',\s*String\(paused\)\);/,
+    'js/app.js must synchronize aria-pressed across motion toggle buttons',
+  );
+  assert.match(
+    appJs,
+    /els\.posterMotionToggleBtn\.addEventListener\('click',\s*handleMotionToggle\)/,
+    'js/app.js must bind click handler to #poster-motion-toggle-btn',
+  );
+});
+
 function srgbChannelToLinear(c) {
   const s = c / 255;
   return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);

@@ -888,6 +888,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
+    min-width: 0;
+    flex: 0 1 auto;
     min-block-size: var(--tap);
     padding: 0.45rem 0.9rem;
     border-radius: var(--radius-pill);
@@ -906,6 +908,10 @@
       background-color var(--dur-1) var(--ease-out),
       box-shadow var(--dur-2) var(--ease-out),
       transform var(--dur-1) var(--ease-out);
+  }
+
+  .poster-city-pill .ui-icon {
+    flex-shrink: 0;
   }
 
   .poster-city-pill span {
@@ -932,6 +938,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     min-inline-size: var(--tap);
     min-block-size: var(--tap);
     border-radius: var(--radius-pill);
@@ -962,8 +969,97 @@
     box-shadow: var(--focus-shadow-base);
   }
 
+  .poster-motion-toggle-btn {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+    min-inline-size: var(--tap);
+    min-block-size: var(--tap);
+    padding: 0.4rem 0.72rem;
+    border-radius: var(--radius-pill);
+    background: var(--poster-chip-bg);
+    border: 1px solid var(--poster-chip-border);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    --focus-shadow-base: var(--poster-chip-shadow);
+    box-shadow: var(--focus-shadow-base);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--poster-ink);
+    white-space: nowrap;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out),
+      box-shadow var(--dur-2) var(--ease-out),
+      transform var(--dur-1) var(--ease-out);
+  }
+
+  .poster-motion-toggle-btn:hover {
+    border-color: var(--poster-ink);
+    --focus-shadow-base: var(--poster-chip-shadow-hover);
+    box-shadow: var(--focus-shadow-base);
+    transform: translateY(-1.5px);
+  }
+
+  .poster-motion-toggle-btn:active {
+    transform: translateY(1px) scale(0.97);
+    --focus-shadow-base: var(--shadow-paper-press);
+    box-shadow: var(--focus-shadow-base);
+  }
+
+  .poster-motion-icon--play {
+    display: none;
+  }
+
+  .poster-motion-toggle-btn[data-paused="true"] .poster-motion-icon--pause {
+    display: none;
+  }
+
+  .poster-motion-toggle-btn[data-paused="true"] .poster-motion-icon--play {
+    display: block;
+  }
+
+  @media (max-width: 440px) {
+    .poster-motion-toggle-btn {
+      padding: 0;
+    }
+
+    .poster-motion-toggle-label {
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      white-space: nowrap;
+    }
+  }
+
+  @media (max-width: 360px) {
+    .poster-top {
+      gap: 0.45rem;
+      padding-inline: 0.85rem;
+    }
+
+    .poster-top-left {
+      gap: 0.35rem;
+    }
+
+    .poster-city-pill {
+      gap: 0.3rem;
+      padding: 0.4rem 0.65rem;
+    }
+  }
+
   @media (min-width: 960px) {
-    .poster-gps-btn {
+    .poster-gps-btn,
+    .poster-motion-toggle-btn {
       display: none;
     }
   }
@@ -1131,6 +1227,8 @@
       transition: translate 380ms var(--ease-out);
     }
 
+    :root[data-motion="paused"] .poster-emblem-slot--curr,
+    :root[data-motion="paused"] .poster-stage-layer--curr .atmo-canvas,
     .mood-poster[data-motion="paused"] .poster-emblem-slot--curr,
     .mood-poster[data-motion="paused"] .poster-stage-layer--curr .atmo-canvas {
       translate: 0 0;
@@ -1553,6 +1651,15 @@
   }
 
   /* WCAG 2.2.2 Pause mechanism + visibility & offscreen slide GPU throttling */
+  :root[data-motion="paused"] .emblem-svg,
+  :root[data-motion="paused"] .emblem-svg *,
+  :root[data-motion="paused"] .poster-stage-layers,
+  :root[data-motion="paused"] .poster-stage-layers *,
+  :root[data-motion="paused"] .poster-scroll-arrow,
+  :root[data-motion="paused"] .day-live-dot,
+  :root[data-motion="paused"] .topbar-dot,
+  :root[data-motion="paused"] .eyebrow-dot,
+  :root[data-motion="paused"] progress.loading-spinner:indeterminate,
   .mood-poster[data-motion="paused"] .emblem-svg,
   .mood-poster[data-motion="paused"] .emblem-svg *,
   .mood-poster[data-motion="paused"] .poster-stage-layers,
@@ -2624,7 +2731,8 @@
       max-width: min(22rem, 58vw);
     }
 
-    .poster-gps-btn {
+    .poster-gps-btn,
+    .poster-motion-toggle-btn {
       display: inline-flex;
     }
 
@@ -4055,7 +4163,7 @@
     }
 
     progress.loading-spinner:indeterminate {
-      --_used-spinner-duration: 6s;
+      animation: none;
       --progress-dash-animation: ;
       --arc-end: 158deg;
     }
