@@ -1212,3 +1212,18 @@ test('primary buttons use visible labels with trailing .sr-only context spans in
     'motion toggle handlers must not set overriding aria-label',
   );
 });
+
+test('validateStructuredData accepts dist/index.html WebApplication + BreadcrumbList and rejects missing BreadcrumbList', async () => {
+  const { validateStructuredData } = await import('../scripts/build.mjs');
+  const distHtml = fs.readFileSync(path.join(REPO_ROOT, 'dist', 'index.html'), 'utf8');
+  assert.doesNotThrow(() => validateStructuredData(distHtml));
+
+  const withoutBreadcrumb = distHtml.replace(
+    /<script type="application\/ld\+json">(?:(?!<\/script>)[\s\S])*?"BreadcrumbList"(?:(?!<\/script>)[\s\S])*?<\/script>/i,
+    '',
+  );
+  assert.throws(
+    () => validateStructuredData(withoutBreadcrumb),
+    /missing BreadcrumbList JSON-LD/i,
+  );
+});
