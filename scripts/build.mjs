@@ -48,6 +48,73 @@ function findPrimaryOutput(metafile, expectedExt) {
   return `./${relFromDist}`;
 }
 
+export function validateStructuredData(html) {
+  const blocks = [];
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (/\btype\s*=\s*["']application\/ld\+json["']/i.test(m[1])) {
+      blocks.push(m[2]);
+    }
+  }
+  if (blocks.length === 0) {
+    throw new Error('dist/index.html is missing application/ld+json structured data');
+  }
+
+  const entities = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    let parsed;
+    try {
+      parsed = JSON.parse(blocks[i]);
+    } catch (err) {
+      throw new Error(`Invalid JSON-LD block #${i + 1} in dist/index.html: ${err.message}`);
+    }
+    const items = Array.isArray(parsed) ? parsed : [parsed];
+    for (const entity of items) {
+      if (!entity || typeof entity !== 'object') {
+        throw new Error(`Non-object JSON-LD entry in block #${i + 1} of dist/index.html`);
+      }
+      if (typeof entity['@context'] !== 'string' || !/schema\.org/i.test(entity['@context'])) {
+        throw new Error(`Missing or invalid @context in JSON-LD block #${i + 1} of dist/index.html`);
+      }
+      if (!entity['@type']) {
+        throw new Error(`Missing @type in JSON-LD block #${i + 1} of dist/index.html`);
+      }
+      entities.push(entity);
+    }
+  }
+
+  const hasType = (entity, target) =>
+    entity['@type'] === target || (Array.isArray(entity['@type']) && entity['@type'].includes(target));
+
+  if (!entities.some((e) => hasType(e, 'WebApplication'))) {
+    throw new Error('dist/index.html is missing WebApplication JSON-LD');
+  }
+
+  const breadcrumbs = entities.filter((e) => hasType(e, 'BreadcrumbList'));
+  if (breadcrumbs.length === 0) {
+    throw new Error('dist/index.html is missing BreadcrumbList JSON-LD');
+  }
+
+  const validBreadcrumb = breadcrumbs.some((bc) => {
+    const list = bc.itemListElement;
+    if (!Array.isArray(list) || list.length < 2) return false;
+    return list.every(
+      (entry, idx) =>
+        entry &&
+        typeof entry === 'object' &&
+        entry['@type'] === 'ListItem' &&
+        entry.position === idx + 1 &&
+        typeof entry.name === 'string' &&
+        entry.name.trim().length > 0 &&
+        typeof entry.item === 'string' &&
+        entry.item.startsWith('https://brusan.ar/'),
+    );
+  });
+
+  if (!validBreadcrumb) {
+    throw new Error('dist/index.html has invalid BreadcrumbList JSON-LD (expected >= 2 ListItem entries with https://brusan.ar/ URLs)');
+  }
+}
+
 export async function build() {
   fs.rmSync(DIST_DIR, { recursive: true, force: true });
   fs.mkdirSync(DIST_ASSETS_DIR, { recursive: true });
@@ -101,6 +168,7 @@ export async function build() {
   if (!distHtml.includes(cssBundleRel) || !distHtml.includes(jsBundleRel)) {
     throw new Error('Failed to rewrite index.html bundle references');
   }
+  validateStructuredData(distHtml);
   fs.writeFileSync(path.join(DIST_DIR, 'index.html'), distHtml, 'utf8');
 
   // Compute deterministic build hash for Service Worker cache version
