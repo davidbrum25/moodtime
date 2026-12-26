@@ -39,6 +39,8 @@ import {
   saveCachedWeather,
 } from '../js/location.js';
 
+import { build } from '../scripts/build.mjs';
+
 test('parseMinutes extracts wall-clock minutes without TZ shift', () => {
   assert.equal(parseMinutes('2026-11-23T06:15'), 375);
   assert.equal(parseMinutes('2026-11-23T23:45'), 1425);
@@ -222,7 +224,7 @@ test('PWA manifest, icons, service worker, and headers satisfy Android Chrome in
   const sw = fs.readFileSync(path.join(REPO_ROOT, 'sw.js'), 'utf8');
   assert.match(sw, /addEventListener\(\s*['"]fetch['"]/, 'sw.js must register a fetch listener for WebAPK');
   assert.match(sw, /paper-tooth\.png/, 'sw.js must precache paper-tooth.png');
-  assert.match(sw, /moodtime-shell-v9/, 'sw.js must be bumped to moodtime-shell-v9');
+  assert.doesNotMatch(sw, /NAV_TIMEOUT_MS/, 'sw.js must not stall cached navigations with NAV_TIMEOUT_MS');
 
   const texPath = path.join(REPO_ROOT, 'assets/textures/paper-tooth.png');
   assert.ok(fs.existsSync(texPath), 'paper-tooth.png missing on disk');
@@ -230,9 +232,9 @@ test('PWA manifest, icons, service worker, and headers satisfy Android Chrome in
 
   const headers = fs.readFileSync(HEADERS_PATH, 'utf8');
   assert.match(headers, /\/manifest\.webmanifest[\s\S]*application\/manifest\+json/);
-  assert.match(headers, /\/sw\.js[\s\S]*no-cache/);
-  assert.match(headers, /\/styles\.css[\s\S]*max-age=0,\s*must-revalidate/);
-  assert.match(headers, /\/js\/\*[\s\S]*max-age=0,\s*must-revalidate/);
+  assert.match(headers, /\/sw\.js[\s\S]*no-cache,\s*must-revalidate/);
+  assert.match(headers, /\/assets\/\*[\s\S]*Cache-Control:\s*public,\s*max-age=31536000,\s*immutable/);
+  assert.match(headers, /\/index\.html[\s\S]*Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/);
   assert.match(headers, /Permissions-Policy:[\s\S]*geolocation=\(self\)/);
   assert.match(headers, /X-Robots-Tag:\s*noindex,\s*nofollow/);
 });
@@ -301,8 +303,11 @@ test('HTML uses neutral loading splash, preconnect hint, and CSS hides stage swi
   assert.match(html, /<link rel="preconnect" href="https:\/\/api\.open-meteo\.com" crossorigin>/, 'HTML must preconnect Open-Meteo');
   assert.match(html, /<link rel="canonical" href="https:\/\/brusan\.ar\/moodtime\/">/, 'HTML must declare canonical brusan.ar/moodtime/');
   assert.match(html, /<meta property="og:image" content="https:\/\/brusan\.ar\/assets\/og\/moodtime\.jpg">/, 'HTML must declare og:image');
-  assert.match(html, /href="\.\/styles\.css\?v=9"/, 'HTML must use versioned relative ./styles.css?v=9');
-  assert.match(html, /src="\.\/js\/app\.js\?v=9"/, 'HTML must use versioned relative ./js/app.js?v=9');
+  assert.doesNotMatch(html, /rel="preload"[^>]*paper-tooth\.png/, 'HTML must not preload paper-tooth.png');
+  assert.match(html, /fonts\.googleapis\.com[^>]*media="print"\s+onload="this\.media='all'"/, 'HTML must load Google Fonts asynchronously');
+  assert.match(html, /<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com/, 'HTML must include noscript Google Fonts fallback');
+  assert.match(html, /href="\.\/styles\.css"/, 'source HTML must reference relative ./styles.css');
+  assert.match(html, /src="\.\/js\/app\.js"/, 'source HTML must reference relative ./js/app.js');
   assert.match(html, /id="moodtime-quote-text"/, 'HTML must keep daily quote block');
 
   const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
@@ -526,29 +531,66 @@ test('HTML and CSS implement multi-day carousel track and below-card day navigat
   assert.match(css, /\.daily-row\.is-selected\s*\{/);
 });
 
-test('HTML, ESM imports, and Service Worker shell assets share a single locked cache version', () => {
-  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+test('esbuild produces content-hashed minified bundles, rewritten dist/index.html, and cache-first dist/sw.js', async () => {
+  const result = await build();
+  const distDir = result.distDir;
+
+  assert.match(result.cssBundleRel, /^\.\/assets\/styles\.[A-Za-z0-9_-]{8,}\.css$/);
+  assert.match(result.jsBundleRel, /^\.\/assets\/app\.[A-Za-z0-9_-]{8,}\.js$/);
+
+  for (const requiredFile of [
+    'index.html',
+    'sw.js',
+    '_headers',
+    'manifest.webmanifest',
+    '404.html',
+    result.cssBundleRel.replace(/^\.\//, ''),
+    result.jsBundleRel.replace(/^\.\//, ''),
+    'assets/textures/paper-tooth.png',
+    'assets/branding/moodtime_isotipo.svg',
+  ]) {
+    assert.ok(fs.existsSync(path.join(distDir, requiredFile)), `dist/${requiredFile} must exist`);
+  }
+
+  // Minified bundles must be smaller than unminified source files
+  const srcJsBytes = ['app.js', 'stages.js', 'weather-api.js', 'location.js']
+    .reduce((sum, name) => sum + fs.statSync(path.join(REPO_ROOT, 'js', name)).size, 0);
+  const distJsBytes = fs.statSync(path.join(distDir, result.jsBundleRel.replace(/^\.\//, ''))).size;
+  assert.ok(distJsBytes < srcJsBytes, `bundled JS (${distJsBytes}B) must be smaller than source JS (${srcJsBytes}B)`);
+
+  const srcCssBytes = fs.statSync(path.join(REPO_ROOT, 'styles.css')).size;
+  const distCssPath = path.join(distDir, result.cssBundleRel.replace(/^\.\//, ''));
+  const distCssBytes = fs.statSync(distCssPath).size;
+  assert.ok(distCssBytes < srcCssBytes, `bundled CSS (${distCssBytes}B) must be smaller than source CSS (${srcCssBytes}B)`);
+
+  // CSS url() references must resolve relative to dist/assets/
+  const distCss = fs.readFileSync(distCssPath, 'utf8');
+  assert.match(distCss, /url\(\.\/textures\/paper-tooth\.png\)/, 'bundled CSS must rewrite paper-tooth.png URL relative to dist/assets/');
+  assert.match(distCss, /url\(\.\/branding\/moodtime_isotipo\.svg\)/, 'bundled CSS must rewrite moodtime_isotipo.svg URL relative to dist/assets/');
+  assert.doesNotMatch(distCss, /url\(["']?\.\/assets\//, 'bundled CSS must not leave double ./assets/ paths');
+
+  // dist/index.html checks
+  const distHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  assert.ok(distHtml.includes(`href="${result.cssBundleRel}"`), 'dist/index.html must reference hashed CSS bundle');
+  assert.ok(distHtml.includes(`src="${result.jsBundleRel}"`), 'dist/index.html must reference hashed JS bundle');
+  assert.doesNotMatch(distHtml, /rel="preload"[^>]*paper-tooth\.png/, 'dist/index.html must not preload paper-tooth.png');
+  assert.match(distHtml, /fonts\.googleapis\.com[^>]*media="print"\s+onload="this\.media='all'"/, 'dist/index.html must load Google Fonts asynchronously');
+  assert.match(distHtml, /<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com/, 'dist/index.html must include noscript Google Fonts fallback');
+
+  // Source JS must stay clean of ?v= query strings and preserve updateViaCache: 'none'
   const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
-  const swJs = fs.readFileSync(path.join(REPO_ROOT, 'sw.js'), 'utf8');
-
-  const swMatch = swJs.match(/CACHE_NAME\s*=\s*'moodtime-shell-v(\d+)'/);
-  assert.ok(swMatch, 'sw.js must define CACHE_NAME = moodtime-shell-v<N>');
-  const v = swMatch[1];
-
-  assert.match(html, new RegExp(`href="\\./styles\\.css\\?v=${v}"`), `index.html must reference ./styles.css?v=${v}`);
-  assert.match(html, new RegExp(`src="\\./js/app\\.js\\?v=${v}"`), `index.html must reference ./js/app.js?v=${v}`);
-
   for (const mod of ['stages.js', 'weather-api.js', 'location.js']) {
-    assert.match(appJs, new RegExp(`from '\\./${mod}\\?v=${v}'`), `js/app.js must import ./${mod}?v=${v}`);
+    assert.match(appJs, new RegExp(`from '\\./${mod}'`), `js/app.js must import ./${mod} without query-string versioning`);
   }
   assert.match(appJs, /updateViaCache:\s*'none'/, 'registerServiceWorker must set updateViaCache: none');
 
-  for (const shellAsset of ['./styles.css', './js/app.js', './js/stages.js', './js/location.js', './js/weather-api.js']) {
-    assert.ok(
-      swJs.includes(`'${shellAsset}?v=${v}'`),
-      `sw.js SHELL_PATHS must precache ${shellAsset}?v=${v}`,
-    );
-  }
+  // dist/sw.js checks
+  const distSw = fs.readFileSync(path.join(distDir, 'sw.js'), 'utf8');
+  assert.ok(distSw.includes(`const CACHE_NAME = '${result.cacheName}';`), 'dist/sw.js must use build-hash CACHE_NAME');
+  assert.ok(distSw.includes(`'${result.cssBundleRel}'`), 'dist/sw.js SHELL_PATHS must precache hashed CSS bundle');
+  assert.ok(distSw.includes(`'${result.jsBundleRel}'`), 'dist/sw.js SHELL_PATHS must precache hashed JS bundle');
+  assert.doesNotMatch(distSw, /NAV_TIMEOUT_MS/, 'dist/sw.js must not contain NAV_TIMEOUT_MS');
+  assert.match(distSw, /if\s*\(cached\s*&&\s*isHashedAsset\(request\.url\)\)\s*\{\s*return cached;\s*\}/, 'dist/sw.js must serve hashed assets cache-first without background revalidation');
 });
 
 test('CSS defines dedicated mobile landscape poster layout with safe-area padding and split readout override', () => {
@@ -626,5 +668,170 @@ test('Carousel slide sync marks inactive slides inert and aria-hidden while pres
     appJs,
     /function updatePosterSlide\([\s\S]*?syncSlideInteractivity\(slide,\s*dist\s*===\s*0\);/,
     'updatePosterSlide must synchronize slide inertness and aria-hidden state',
+  );
+});
+
+function srgbChannelToLinear(c) {
+  const s = c / 255;
+  return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+}
+
+function relativeLuminance([r, g, b]) {
+  return (
+    0.2126 * srgbChannelToLinear(r) +
+    0.7152 * srgbChannelToLinear(g) +
+    0.0722 * srgbChannelToLinear(b)
+  );
+}
+
+function contrastRatio(rgbA, rgbB) {
+  const lumA = relativeLuminance(rgbA);
+  const lumB = relativeLuminance(rgbB);
+  return (Math.max(lumA, lumB) + 0.05) / (Math.min(lumA, lumB) + 0.05);
+}
+
+function parseHexColor(hexStr) {
+  const clean = hexStr.replace('#', '');
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function parseRgbaColor(rgbaStr) {
+  const match = rgbaStr.match(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/i);
+  assert.ok(match, `Expected valid rgba() color, got: ${rgbaStr}`);
+  return {
+    rgb: [Number(match[1]), Number(match[2]), Number(match[3])],
+    alpha: Number(match[4]),
+  };
+}
+
+function alphaComposite(fgRgb, alpha, bgRgb) {
+  return [
+    fgRgb[0] * alpha + bgRgb[0] * (1 - alpha),
+    fgRgb[1] * alpha + bgRgb[1] * (1 - alpha),
+    fgRgb[2] * alpha + bgRgb[2] * (1 - alpha),
+  ];
+}
+
+test('CSS and 404.html implement dual-color high-contrast focus rings and WCAG 2.2 contrast tokens', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const html404 = fs.readFileSync(path.join(REPO_ROOT, '404.html'), 'utf8');
+
+  // 1. Shared dual-color focus ring tokens (light #F4F1EA + dark #121110)
+  const lightRingMatch = css.match(/--focus-ring-light:\s*(#[0-9a-fA-F]{6});/);
+  const darkRingMatch = css.match(/--focus-ring-dark:\s*(#[0-9a-fA-F]{6});/);
+  assert.ok(lightRingMatch, 'styles.css must define --focus-ring-light');
+  assert.ok(darkRingMatch, 'styles.css must define --focus-ring-dark');
+  const lightRingRgb = parseHexColor(lightRingMatch[1]);
+  const darkRingRgb = parseHexColor(darkRingMatch[1]);
+  assert.ok(
+    contrastRatio(lightRingRgb, darkRingRgb) >= 16,
+    'Dual-color focus ring layers must achieve >= 16:1 internal contrast',
+  );
+
+  // Global :focus-visible uses shared dual-color tokens (not #2589BD / --color-secondary)
+  assert.match(
+    css,
+    /:where\(a,\s*button,\s*input,\s*\[tabindex\]\):focus-visible\s*\{[\s\S]*outline:\s*var\(--focus-ring-outline\);[\s\S]*box-shadow:\s*var\(--focus-ring-shadow,\s*var\(--focus-ring-halo\)\),\s*var\(--focus-shadow-base\);/,
+  );
+  assert.match(
+    css,
+    /\.poster-track:focus-visible\s*\{[\s\S]*outline:\s*var\(--focus-ring-outline\);[\s\S]*--focus-ring-shadow:\s*var\(--focus-ring-halo-inset\);/,
+  );
+  assert.match(
+    css,
+    /\.daily-row-btn:focus-visible\s*\{[\s\S]*--focus-ring-shadow:\s*var\(--focus-ring-halo-inset\);/,
+  );
+  assert.doesNotMatch(
+    css,
+    /\.city-search-input:focus-visible\s*\{[^}]*outline:\s*none;/,
+    '.city-search-input:focus-visible must keep its outline visible for Forced Colors mode',
+  );
+  assert.doesNotMatch(
+    css,
+    /\[data-ink="dark"\]\s*:where\(a,\s*button\):focus-visible/,
+    'Narrow [data-ink="dark"] focus-only override should be removed in favor of the shared dual-color ring',
+  );
+
+  // 2. --poster-ink-muted achieves >= 4.5:1 across all 10 stage stops and radial highlights
+  const lightMutedMatch = css.match(/\.mood-poster,\s*\.poster-slide\s*\{[\s\S]*?--poster-ink-muted:\s*(rgba\([^)]+\));/);
+  const darkMutedMatch = css.match(/\.mood-poster\[data-stage="despejado"\][\s\S]*?--poster-ink-muted:\s*(rgba\([^)]+\));/);
+  assert.ok(lightMutedMatch, 'styles.css must define light-ink --poster-ink-muted');
+  assert.ok(darkMutedMatch, 'styles.css must define despejado dark-ink --poster-ink-muted');
+  const lightMuted = parseRgbaColor(lightMutedMatch[1]);
+  const darkMuted = parseRgbaColor(darkMutedMatch[1]);
+  assert.ok(lightMuted.alpha >= 0.88, `--poster-ink-muted alpha must be >= 0.88, got ${lightMuted.alpha}`);
+
+  for (const stageId of STAGES_ORDER) {
+    const stageRegex = new RegExp(`\\.poster-stage-layer\\[data-stage="${stageId}"\\]\\s*\\{([\\s\\S]*?)\\}`);
+    const stageBlock = css.match(stageRegex);
+    assert.ok(stageBlock, `Missing stage gradient block for ${stageId}`);
+
+    const hexStops = [...stageBlock[1].matchAll(/#[0-9a-fA-F]{6}/g)].map((m) => parseHexColor(m[0]));
+    assert.ok(hexStops.length >= 2, `Stage ${stageId} should declare gradient stops`);
+
+    const radialMatch = stageBlock[1].match(/radial-gradient\([^)]*(rgba\([^)]+\))/);
+    const radial = radialMatch ? parseRgbaColor(radialMatch[1]) : null;
+    const mutedToken = stageId === 'despejado' ? darkMuted : lightMuted;
+
+    for (const stopRgb of hexStops) {
+      const surfaces = [stopRgb];
+      if (radial) {
+        surfaces.push(alphaComposite(radial.rgb, radial.alpha, stopRgb));
+      }
+      for (const surfaceRgb of surfaces) {
+        const fgRgb = alphaComposite(mutedToken.rgb, mutedToken.alpha, surfaceRgb);
+        const textRatio = contrastRatio(fgRgb, surfaceRgb);
+        assert.ok(
+          textRatio >= 4.5,
+          `Stage ${stageId} --poster-ink-muted contrast ${textRatio.toFixed(2)}:1 is below 4.5:1`,
+        );
+
+        const bestRingRatio = Math.max(
+          contrastRatio(lightRingRgb, surfaceRgb),
+          contrastRatio(darkRingRgb, surfaceRgb),
+        );
+        assert.ok(
+          bestRingRatio >= 3.0,
+          `Stage ${stageId} dual-color focus ring contrast ${bestRingRatio.toFixed(2)}:1 is below 3:1`,
+        );
+      }
+    }
+  }
+
+  // 3. --color-border-strong achieves >= 3:1 non-text contrast on dark dialog surfaces
+  const borderStrongMatch = css.match(/--color-border-strong:\s*(rgba\([^)]+\));/);
+  assert.ok(borderStrongMatch, 'styles.css must define --color-border-strong');
+  const borderStrong = parseRgbaColor(borderStrongMatch[1]);
+  for (const surfaceHex of ['#121110', '#171512', '#1E1B17', '#24201B']) {
+    const bgRgb = parseHexColor(surfaceHex);
+    const borderRgb = alphaComposite(borderStrong.rgb, borderStrong.alpha, bgRgb);
+    const ratio = contrastRatio(borderRgb, bgRgb);
+    assert.ok(
+      ratio >= 3.0,
+      `--color-border-strong contrast ${ratio.toFixed(2)}:1 on ${surfaceHex} is below 3:1`,
+    );
+  }
+
+  // 4. 404.html return link border >= 3:1 on #121110 and defines dual-color :focus-visible
+  const border404Match = html404.match(/border:\s*1px\s+solid\s+(rgba\([^)]+\));/);
+  assert.ok(border404Match, '404.html return link must define an rgba() border');
+  const border404 = parseRgbaColor(border404Match[1]);
+  const bg404 = parseHexColor('#121110');
+  const border404Ratio = contrastRatio(
+    alphaComposite(border404.rgb, border404.alpha, bg404),
+    bg404,
+  );
+  assert.ok(
+    border404Ratio >= 3.0,
+    `404.html link border contrast ${border404Ratio.toFixed(2)}:1 is below 3:1`,
+  );
+  assert.match(
+    html404,
+    /a:focus-visible\s*\{[\s\S]*outline:\s*2px\s+solid\s+#F4F1EA;[\s\S]*box-shadow:\s*0\s+0\s+0\s+2px\s+#121110;/,
+    '404.html must style a:focus-visible with the dual-color focus indicator',
   );
 });

@@ -1,15 +1,15 @@
 const CACHE_PREFIX = 'moodtime-shell-';
-const CACHE_NAME = 'moodtime-shell-v9';
-const NAV_TIMEOUT_MS = 1200;
+const CACHE_NAME = 'moodtime-shell-dev';
+const HASHED_ASSET_RE = /^assets\/[^/]+\.[A-Za-z0-9_-]{8,}\.(?:js|css)$/;
 
 const SHELL_PATHS = [
   './',
   './index.html',
-  './styles.css?v=9',
-  './js/app.js?v=9',
-  './js/stages.js?v=9',
-  './js/location.js?v=9',
-  './js/weather-api.js?v=9',
+  './styles.css',
+  './js/app.js',
+  './js/stages.js',
+  './js/location.js',
+  './js/weather-api.js',
   './manifest.webmanifest',
   './assets/branding/brusan_logo_blanco.svg',
   './assets/branding/moodtime_isotipo.svg',
@@ -23,6 +23,16 @@ const SHELL_PATHS = [
 
 function getShellUrls() {
   return SHELL_PATHS.map((path) => new URL(path, self.registration.scope).href);
+}
+
+function isHashedAsset(requestUrl) {
+  const url = new URL(requestUrl);
+  const scopeUrl = new URL(self.registration.scope);
+  if (url.origin !== scopeUrl.origin || !url.pathname.startsWith(scopeUrl.pathname)) {
+    return false;
+  }
+  const relPath = url.pathname.slice(scopeUrl.pathname.length);
+  return HASHED_ASSET_RE.test(relPath);
 }
 
 self.addEventListener('install', (event) => {
@@ -64,11 +74,7 @@ async function handleNavigation(request, event) {
 
   if (cachedFallback) {
     event.waitUntil(networkPromise.catch(() => null));
-    const fastNetwork = await Promise.race([
-      networkPromise.then((res) => (res && res.ok ? res : null)).catch(() => null),
-      new Promise((resolve) => setTimeout(() => resolve(null), NAV_TIMEOUT_MS)),
-    ]);
-    return fastNetwork || cachedFallback;
+    return cachedFallback;
   }
 
   try {
@@ -81,6 +87,10 @@ async function handleNavigation(request, event) {
 async function handleStaticAsset(request, event) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(request);
+
+  if (cached && isHashedAsset(request.url)) {
+    return cached;
+  }
 
   const networkPromise = fetch(request).then((response) => {
     if (response && response.ok && response.type === 'basic') {
