@@ -305,8 +305,8 @@ test('HTML uses neutral loading splash, preconnect hint, and CSS hides stage swi
   assert.match(html, /<link rel="canonical" href="https:\/\/brusan\.ar\/moodtime\/">/, 'HTML must declare canonical brusan.ar/moodtime/');
   assert.match(html, /<meta property="og:image" content="https:\/\/brusan\.ar\/assets\/og\/moodtime\.jpg">/, 'HTML must declare og:image');
   assert.doesNotMatch(html, /rel="preload"[^>]*paper-tooth\.png/, 'HTML must not preload paper-tooth.png');
-  assert.match(html, /fonts\.googleapis\.com[^>]*media="print"\s+onload="this\.media='all'"/, 'HTML must load Google Fonts asynchronously');
-  assert.match(html, /<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com/, 'HTML must include noscript Google Fonts fallback');
+  assert.match(html, /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*display=swap">/, 'HTML must load Google Fonts stylesheet with display=swap');
+  assert.doesNotMatch(html, /\bonload=/i, 'HTML must not contain inline onload handlers under strict CSP');
   assert.match(html, /href="\.\/styles\.css"/, 'source HTML must reference relative ./styles.css');
   assert.match(html, /src="\.\/js\/app\.js"/, 'source HTML must reference relative ./js/app.js');
   assert.match(html, /id="moodtime-quote-text"/, 'HTML must keep daily quote block');
@@ -584,8 +584,8 @@ test('esbuild produces content-hashed minified bundles, rewritten dist/index.htm
   assert.ok(distHtml.includes(`href="${result.cssBundleRel}"`), 'dist/index.html must reference hashed CSS bundle');
   assert.ok(distHtml.includes(`src="${result.jsBundleRel}"`), 'dist/index.html must reference hashed JS bundle');
   assert.doesNotMatch(distHtml, /rel="preload"[^>]*paper-tooth\.png/, 'dist/index.html must not preload paper-tooth.png');
-  assert.match(distHtml, /fonts\.googleapis\.com[^>]*media="print"\s+onload="this\.media='all'"/, 'dist/index.html must load Google Fonts asynchronously');
-  assert.match(distHtml, /<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com/, 'dist/index.html must include noscript Google Fonts fallback');
+  assert.match(distHtml, /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*display=swap">/, 'dist/index.html must load Google Fonts stylesheet with display=swap');
+  assert.doesNotMatch(distHtml, /\bonload=/i, 'dist/index.html must not contain inline onload handlers under strict CSP');
 
   // Source JS must stay clean of ?v= query strings and preserve updateViaCache: 'none'
   const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
@@ -804,6 +804,39 @@ test('normalizeWeatherPayload reads current.uv_index, falls back to hourly.uv_in
     current: currentWithoutUv,
   });
   assert.equal(missingUvNormalized.current.uvIndex, null);
+});
+
+test('_headers enforces strict Content-Security-Policy with default-src self, script-src self, and required API origins', () => {
+  const headersContent = fs.readFileSync(HEADERS_PATH, 'utf8');
+  assert.match(headersContent, /Strict-Transport-Security:\s*max-age=31536000; includeSubDomains; preload/);
+  assert.match(headersContent, /X-Content-Type-Options:\s*nosniff/);
+  assert.match(headersContent, /X-Frame-Options:\s*DENY/);
+  assert.match(headersContent, /Referrer-Policy:\s*strict-origin-when-cross-origin/);
+  assert.match(headersContent, /Permissions-Policy:\s*camera=\(\), geolocation=\(self\)/);
+
+  const cspMatch = headersContent.match(/^\s*Content-Security-Policy:\s*(.+)$/m);
+  assert.ok(cspMatch, '_headers must define Content-Security-Policy under /*');
+  const csp = cspMatch[1].trim();
+
+  assert.match(csp, /(?:^|;\s*)default-src 'self'(?:;|$)/);
+  assert.match(csp, /(?:^|;\s*)script-src 'self'(?:;|$)/);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  assert.match(csp, /style-src 'self' 'unsafe-inline' https:\/\/fonts\.googleapis\.com/);
+  assert.match(csp, /font-src 'self' https:\/\/fonts\.gstatic\.com/);
+  assert.match(csp, /img-src 'self' data: blob:/);
+  for (const origin of [
+    'https://api.open-meteo.com',
+    'https://geocoding-api.open-meteo.com',
+    'https://api.bigdatacloud.net',
+    'https://nominatim.openstreetmap.org',
+    'https://brusan.ar',
+  ]) {
+    assert.ok(csp.includes(origin), `CSP connect-src must include ${origin}`);
+  }
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /base-uri 'self'/);
+  assert.match(csp, /upgrade-insecure-requests/);
 });
 
 test('Carousel slide sync marks inactive slides inert and aria-hidden while preserving focus on #poster-track', () => {
