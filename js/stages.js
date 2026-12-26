@@ -720,18 +720,25 @@ export function renderStageEmblem(stageId, slot = 'curr') {
               <stop offset="50%" stop-color="#F4F1EA" stop-opacity="0.46"/>
               <stop offset="100%" stop-color="#F4F1EA" stop-opacity="0"/>
             </linearGradient>
-            <filter id="dawnBlur-${s}" x="-25%" y="-40%" width="150%" height="180%">
-              <feGaussianBlur stdDeviation="4.5"/>
-            </filter>
+            <radialGradient id="dawnMistHaloBright-${s}" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#F4F1EA" stop-opacity="0.46"/>
+              <stop offset="48%" stop-color="#E8CFA0" stop-opacity="0.22"/>
+              <stop offset="100%" stop-color="#F4F1EA" stop-opacity="0"/>
+            </radialGradient>
+            <radialGradient id="dawnMistHaloSoft-${s}" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#F4F1EA" stop-opacity="0.34"/>
+              <stop offset="55%" stop-color="#F4F1EA" stop-opacity="0.12"/>
+              <stop offset="100%" stop-color="#F4F1EA" stop-opacity="0"/>
+            </radialGradient>
             <clipPath id="dawnHorizonClip-${s}">
               <rect x="-80" y="-80" width="380" height="172"/>
             </clipPath>
           </defs>
           <ellipse class="emblem-halo" cx="110" cy="84" rx="74" ry="52" fill="url(#dawnHaloGrad-${s})"/>
-          <g filter="url(#dawnBlur-${s})" opacity="0.72">
-            <rect class="emblem-mist emblem-mist--1" x="22" y="92" width="176" height="9" rx="4.5" fill="url(#dawnMistBright-${s})"/>
-            <rect class="emblem-mist emblem-mist--2" x="34" y="106" width="152" height="7" rx="3.5" fill="url(#dawnMistSoft-${s})"/>
-            <rect class="emblem-mist emblem-mist--3" x="52" y="119" width="116" height="5" rx="2.5" fill="url(#dawnMistSoft-${s})"/>
+          <g opacity="0.78">
+            <ellipse class="emblem-mist emblem-mist--1" cx="110" cy="96.5" rx="94" ry="11" fill="url(#dawnMistHaloBright-${s})"/>
+            <ellipse class="emblem-mist emblem-mist--2" cx="110" cy="109.5" rx="82" ry="9" fill="url(#dawnMistHaloSoft-${s})"/>
+            <ellipse class="emblem-mist emblem-mist--3" cx="110" cy="121.5" rx="64" ry="7.5" fill="url(#dawnMistHaloSoft-${s})"/>
           </g>
           <g clip-path="url(#dawnHorizonClip-${s})">
             <g class="emblem-sun-rise">
@@ -844,13 +851,20 @@ export function renderStageEmblem(stageId, slot = 'curr') {
               <stop offset="50%" stop-color="#D4A359" stop-opacity="1"/>
               <stop offset="100%" stop-color="#D4A359" stop-opacity="0.1"/>
             </linearGradient>
-            <filter id="brumaVeilBlur-${s}" x="-20%" y="-40%" width="140%" height="180%">
-              <feGaussianBlur stdDeviation="5"/>
-            </filter>
+            <radialGradient id="brumaVeilMist-${s}" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#F4F1EA" stop-opacity="0.24"/>
+              <stop offset="55%" stop-color="#F4F1EA" stop-opacity="0.09"/>
+              <stop offset="100%" stop-color="#F4F1EA" stop-opacity="0"/>
+            </radialGradient>
+            <radialGradient id="brumaVeilGold-${s}" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#D4A359" stop-opacity="0.22"/>
+              <stop offset="55%" stop-color="#D4A359" stop-opacity="0.08"/>
+              <stop offset="100%" stop-color="#D4A359" stop-opacity="0"/>
+            </radialGradient>
           </defs>
-          <g filter="url(#brumaVeilBlur-${s})" opacity="0.52">
-            <rect class="emblem-fog emblem-fog--2" x="28" y="48" width="156" height="18" rx="9" fill="#F4F1EA" opacity="0.32"/>
-            <rect class="emblem-fog emblem-fog--4" x="42" y="84" width="128" height="14" rx="7" fill="#D4A359" opacity="0.28"/>
+          <g opacity="0.82">
+            <ellipse class="emblem-fog emblem-fog--2" cx="106" cy="57" rx="86" ry="16" fill="url(#brumaVeilMist-${s})"/>
+            <ellipse class="emblem-fog emblem-fog--4" cx="106" cy="91" rx="72" ry="13" fill="url(#brumaVeilGold-${s})"/>
           </g>
           <rect class="emblem-fog emblem-fog--1" x="42" y="34" width="128" height="6" fill="url(#brumaBarGrad-${s})" opacity="0.46"/>
           <rect class="emblem-fog emblem-fog--2" x="20" y="52" width="172" height="9" fill="url(#brumaBarGrad-${s})" opacity="0.78"/>
@@ -889,12 +903,15 @@ export function renderStageEmblem(stageId, slot = 'curr') {
               <stop offset="70%" stop-color="#87632D"/>
               <stop offset="100%" stop-color="#1A1714"/>
             </linearGradient>
-            <filter id="stormDepthShadow-${s}" x="-15%" y="-15%" width="130%" height="130%">
-              <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#080B0E" flood-opacity="0.55"/>
-            </filter>
+            <radialGradient id="stormDepthShadowGrad-${s}" cx="50%" cy="50%" r="50%">
+              <stop offset="72%" stop-color="#080B0E" stop-opacity="0.52"/>
+              <stop offset="88%" stop-color="#080B0E" stop-opacity="0.22"/>
+              <stop offset="100%" stop-color="#080B0E" stop-opacity="0"/>
+            </radialGradient>
           </defs>
           <circle class="emblem-halo" cx="90" cy="90" r="82" fill="url(#stormHaloGrad-${s})"/>
-          <circle class="emblem-vortex-shell" cx="90" cy="90" r="69" fill="#0B1319" stroke="rgba(244,241,234,0.08)" stroke-width="1" filter="url(#stormDepthShadow-${s})"/>
+          <circle cx="90" cy="96" r="78" fill="url(#stormDepthShadowGrad-${s})"/>
+          <circle class="emblem-vortex-shell" cx="90" cy="90" r="69" fill="#0B1319" stroke="rgba(244,241,234,0.08)" stroke-width="1"/>
           <g class="emblem-vortex-outer">
             <path d="M90 21 C52 21 21 52 21 90 C21 124 47 153 81 158 C54 143 40 116 47 85 C53 57 78 39 107 42 C124 44 139 53 148 66 C137 39 116 21 90 21 Z" fill="url(#stormBlueOuter-${s})"/>
             <path d="M36 74 C44 45 73 28 104 33 C121 36 135 45 144 57 C127 46 106 43 86 49 C61 56 44 79 46 106 C36 96 32 85 36 74 Z" fill="url(#stormBlueMid-${s})" opacity="0.86"/>
