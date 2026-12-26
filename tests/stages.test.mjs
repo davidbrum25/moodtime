@@ -1141,3 +1141,53 @@ test('CSS and 404.html implement dual-color high-contrast focus rings and WCAG 2
     '404.html must style a:focus-visible with the dual-color focus indicator',
   );
 });
+
+test('primary buttons use visible labels with trailing .sr-only context spans instead of overriding aria-label', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(
+    css,
+    /@layer utilities\s*\{[\s\S]*\.sr-only\s*\{[\s\S]*position:\s*absolute !important;[\s\S]*clip-path:\s*inset\(50%\) !important;/,
+    'styles.css must define .sr-only inside @layer utilities without focus/active reveal',
+  );
+
+  const expectedStaticButtons = [
+    { id: 'poster-city-trigger', srText: ', cambiar ciudad' },
+    { id: 'desktop-city-trigger', srText: ', elegir ciudad manualmente' },
+    { id: 'desktop-gps-trigger', srText: ', detectar con GPS' },
+    { id: 'install-app-btn', srText: ', Moodtime como aplicación' },
+    { id: 'unit-toggle-btn', srText: ', cambiar unidad de temperatura' },
+    { id: 'motion-toggle-btn', srText: ' animaciones de la placa' },
+    { id: 'poster-motion-toggle-btn', srText: ' animaciones de la placa' },
+  ];
+
+  for (const { id, srText } of expectedStaticButtons) {
+    const btnMatch = html.match(new RegExp(`<button\\b[^>]*id="${id}"[^>]*>[\\s\\S]*?<\\/button>`));
+    assert.ok(btnMatch, `index.html must contain button #${id}`);
+    const btnMarkup = btnMatch[0];
+    const openTag = btnMarkup.slice(0, btnMarkup.indexOf('>') + 1);
+    assert.doesNotMatch(openTag, /\baria-label=/, `button #${id} must not override visible text with aria-label`);
+    assert.ok(
+      btnMarkup.includes(`<span class="sr-only">${srText}</span>`),
+      `button #${id} must include trailing .sr-only span "${srText}"`,
+    );
+  }
+
+  assert.doesNotMatch(
+    appJs,
+    /hexBtn\.setAttribute\(\s*['"]aria-label['"]/,
+    '.poster-hex-btn must not override visible hex code with aria-label',
+  );
+  assert.match(
+    appJs,
+    /hexSrOnly\.className\s*=\s*'sr-only'[\s\S]*hexSrOnly\.textContent\s*=\s*', copiar código hexadecimal de la etapa'/,
+    '.poster-hex-btn must append .sr-only span with Spanish copy context',
+  );
+  assert.doesNotMatch(
+    appJs,
+    /(?:motionToggleBtn|btn)\.setAttribute\(\s*['"]aria-label['"]/,
+    'motion toggle handlers must not set overriding aria-label',
+  );
+});

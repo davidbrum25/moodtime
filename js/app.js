@@ -471,9 +471,11 @@ function createPosterSlideElement(dayIndex, { isActive = dayIndex === state.visu
   hexBtn.type = 'button';
   hexBtn.className = 'poster-hex-btn';
   hexBtn.dataset.copyHex = '';
-  hexBtn.setAttribute('aria-label', 'Copiar código hexadecimal de la etapa');
   const stageHex = document.createElement('span');
-  hexBtn.appendChild(stageHex);
+  const hexSrOnly = document.createElement('span');
+  hexSrOnly.className = 'sr-only';
+  hexSrOnly.textContent = ', copiar código hexadecimal de la etapa';
+  hexBtn.append(stageHex, hexSrOnly);
 
   const contrastBadge = document.createElement('span');
   contrastBadge.className = 'poster-contrast-badge';
@@ -746,7 +748,6 @@ function syncMotionState({ announce = false } = {}) {
   const paused = Boolean(state.motionPaused);
   const mode = paused ? 'paused' : 'running';
   const labelText = paused ? 'Animar' : 'Pausar';
-  const ariaLabel = paused ? 'Reanudar animaciones' : 'Pausar animaciones';
 
   document.documentElement.dataset.motion = mode;
 
@@ -767,7 +768,6 @@ function syncMotionState({ announce = false } = {}) {
     if (!btn) continue;
     btn.dataset.paused = String(paused);
     btn.setAttribute('aria-pressed', String(paused));
-    btn.setAttribute('aria-label', ariaLabel);
     if (label) {
       label.textContent = labelText;
     }

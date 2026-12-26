@@ -143,7 +143,6 @@
                   type="button"
                   class="poster-city-pill"
                   id="poster-city-trigger"
-                  aria-label="Cambiar ciudad"
                 >
                   <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
                     <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/>
@@ -153,6 +152,7 @@
                   <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
                     <path d="m6 9 6 6 6-6"/>
                   </svg>
+                  <span class="sr-only">, cambiar ciudad</span>
                 </button>
                 <button
                   type="button"
@@ -171,7 +171,6 @@
                   id="poster-motion-toggle-btn"
                   data-paused="false"
                   aria-pressed="false"
-                  aria-label="Pausar animaciones"
                 >
                   <svg class="ui-icon ui-icon--sm poster-motion-icon poster-motion-icon--pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
                     <path d="M9 5v14M15 5v14"/>
@@ -180,6 +179,7 @@
                     <path d="m8 5 11 7-11 7V5Z"/>
                   </svg>
                   <span class="poster-motion-toggle-label" id="poster-motion-toggle-label">Pausar</span>
+                  <span class="sr-only"> animaciones de la placa</span>
                 </button>
               </div>
 
@@ -273,7 +273,6 @@
               type="button"
               class="glass-pill location-trigger-btn"
               id="desktop-city-trigger"
-              aria-label="Elegir ciudad manualmente"
             >
               <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
                 <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z"/>
@@ -286,6 +285,7 @@
               <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
                 <path d="m6 9 6 6 6-6"/>
               </svg>
+              <span class="sr-only">, elegir ciudad manualmente</span>
             </button>
           </div>
 
@@ -294,13 +294,13 @@
               type="button"
               class="glass-pill glass-pill--secondary"
               id="desktop-gps-trigger"
-              aria-label="Detectar mi ubicación con GPS"
             >
               <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
                 <circle cx="12" cy="12" r="3"/>
                 <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
               </svg>
               <span>Mi ubicación</span>
+              <span class="sr-only">, detectar con GPS</span>
             </button>
 
             <button
@@ -308,7 +308,6 @@
               class="glass-pill glass-pill--install"
               id="install-app-btn"
               hidden
-              aria-label="Instalar Moodtime como aplicación"
             >
               <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
                 <path d="M12 3v12"/>
@@ -316,15 +315,16 @@
                 <path d="M4 19h16"/>
               </svg>
               <span>Instalar app</span>
+              <span class="sr-only">, Moodtime como aplicación</span>
             </button>
 
             <button
               type="button"
               class="glass-pill unit-toggle-btn"
               id="unit-toggle-btn"
-              aria-label="Cambiar unidad de temperatura"
             >
               <span id="unit-toggle-label">°C</span>
+              <span class="sr-only">, cambiar unidad de temperatura</span>
             </button>
 
             <button
@@ -396,10 +396,10 @@
                 id="motion-toggle-btn"
                 data-paused="false"
                 aria-pressed="false"
-                aria-label="Pausar animaciones"
               >
                 <span class="motion-toggle-dot" aria-hidden="true"></span>
                 <span id="motion-toggle-label">Pausar</span>
+                <span class="sr-only"> animaciones de la placa</span>
               </button>
             </div>
           </div>
