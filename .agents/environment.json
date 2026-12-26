@@ -1,0 +1,9 @@
+{
+  "install": "command -v node >/dev/null && command -v python3 >/dev/null && (command -v wrangler >/dev/null || npm install -g --no-audit --no-fund wrangler) && node --version && python3 --version && CI=true wrangler --version",
+  "terminals": [
+    {
+      "name": "Dev Server",
+      "command": "python3 -m http.server 4173"
+    }
+  ]
+}
