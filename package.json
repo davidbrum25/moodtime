@@ -6,7 +6,7 @@
   "description": "Moodtime · Estados del Tiempo — PWA atmosférica de BRUSAN",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/stages.test.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
     "preview": "python3 -m http.server 4173 --directory dist"
   },
   "devDependencies": {

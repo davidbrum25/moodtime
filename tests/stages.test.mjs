@@ -25,6 +25,7 @@ import {
 } from '../js/stages.js';
 
 import {
+  buildWeatherUrl,
   cleanPlaceName,
   extractReverseCity,
   findCurrentHourIndex,
@@ -309,6 +310,15 @@ test('HTML uses neutral loading splash, preconnect hint, and CSS hides stage swi
   assert.match(html, /href="\.\/styles\.css"/, 'source HTML must reference relative ./styles.css');
   assert.match(html, /src="\.\/js\/app\.js"/, 'source HTML must reference relative ./js/app.js');
   assert.match(html, /id="moodtime-quote-text"/, 'HTML must keep daily quote block');
+
+  const strippedHtml = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+  const h1Count = (strippedHtml.match(/<h1(?=[\s>])/gi) || []).length;
+  const mainCount = (strippedHtml.match(/<main(?=[\s>])/gi) || []).length;
+  assert.equal(h1Count, 1, `HTML must contain exactly one <h1>, found ${h1Count}`);
+  assert.equal(mainCount, 1, `HTML must contain exactly one <main>, found ${mainCount}`);
 
   const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8');
   assert.match(css, /\.stages-switcher\s*\{\s*display:\s*none;/, 'CSS must hide stages switcher on mobile by default');
@@ -661,6 +671,189 @@ test('CSS uses compositor-only windArcFlow keyframes, single-pass emblem drop-sh
     const emb = renderStageEmblem(id, 'curr');
     assert.doesNotMatch(emb, /<feGaussianBlur|<feDropShadow/, `Stage ${id} emblem must not render SVG blur/drop-shadow filters`);
   }
+});
+
+test('buildWeatherUrl requests trimmed current and hourly variables while keeping all 13 daily variables', () => {
+  const url = new URL(buildWeatherUrl(-33.009412, -58.517249));
+
+  assert.equal(url.origin + url.pathname, 'https://api.open-meteo.com/v1/forecast');
+  assert.equal(url.searchParams.get('latitude'), '-33.0094');
+  assert.equal(url.searchParams.get('longitude'), '-58.5172');
+  assert.equal(url.searchParams.get('timezone'), 'auto');
+  assert.equal(url.searchParams.get('forecast_days'), '7');
+
+  assert.equal(
+    url.searchParams.get('current'),
+    [
+      'temperature_2m',
+      'apparent_temperature',
+      'relative_humidity_2m',
+      'is_day',
+      'weather_code',
+      'cloud_cover',
+      'pressure_msl',
+      'wind_speed_10m',
+      'wind_direction_10m',
+      'wind_gusts_10m',
+      'uv_index',
+    ].join(','),
+  );
+
+  assert.equal(
+    url.searchParams.get('hourly'),
+    [
+      'temperature_2m',
+      'relative_humidity_2m',
+      'precipitation_probability',
+      'weather_code',
+      'is_day',
+      'cloud_cover',
+      'pressure_msl',
+      'visibility',
+    ].join(','),
+  );
+
+  assert.equal(
+    url.searchParams.get('daily'),
+    [
+      'weather_code',
+      'temperature_2m_max',
+      'temperature_2m_min',
+      'apparent_temperature_max',
+      'apparent_temperature_min',
+      'sunrise',
+      'sunset',
+      'uv_index_max',
+      'precipitation_probability_max',
+      'precipitation_sum',
+      'wind_speed_10m_max',
+      'wind_gusts_10m_max',
+      'wind_direction_10m_dominant',
+    ].join(','),
+  );
+});
+
+test('normalizeWeatherPayload reads current.uv_index, falls back to hourly.uv_index, and omits unrendered cached fields', () => {
+  const dates = [
+    '2026-12-07',
+    '2026-12-08',
+    '2026-12-09',
+    '2026-12-10',
+    '2026-12-11',
+    '2026-12-12',
+    '2026-12-13',
+  ];
+
+  const hourlyTime = [];
+  const temp = [];
+  const humidity = [];
+  const precipProb = [];
+  const hWeatherCode = [];
+  const isDay = [];
+  const cloudCover = [];
+  const pressure = [];
+  const visibility = [];
+
+  for (let d = 0; d < dates.length; d += 1) {
+    for (let h = 0; h < 24; h += 1) {
+      hourlyTime.push(`${dates[d]}T${String(h).padStart(2, '0')}:00`);
+      temp.push(16 + d + (h % 6));
+      humidity.push(55 + d);
+      precipProb.push(10);
+      hWeatherCode.push(0);
+      isDay.push(h >= 6 && h <= 19 ? 1 : 0);
+      cloudCover.push(20);
+      pressure.push(1013);
+      visibility.push(20000);
+    }
+  }
+
+  const baseRaw = {
+    timezone: 'America/Argentina/Cordoba',
+    timezone_abbreviation: 'GMT-3',
+    utc_offset_seconds: -10800,
+    current: {
+      time: '2026-12-07T14:15',
+      temperature_2m: 23.4,
+      apparent_temperature: 22.9,
+      relative_humidity_2m: 48,
+      is_day: 1,
+      weather_code: 0,
+      cloud_cover: 15,
+      pressure_msl: 1012,
+      wind_speed_10m: 14,
+      wind_direction_10m: 135,
+      wind_gusts_10m: 22,
+      uv_index: 6.4,
+    },
+    hourly: {
+      time: hourlyTime,
+      temperature_2m: temp,
+      relative_humidity_2m: humidity,
+      precipitation_probability: precipProb,
+      weather_code: hWeatherCode,
+      is_day: isDay,
+      cloud_cover: cloudCover,
+      pressure_msl: pressure,
+      visibility,
+    },
+    daily: {
+      time: dates,
+      weather_code: [0, 1, 2, 3, 0, 1, 0],
+      temperature_2m_max: [26, 25, 24, 23, 25, 26, 27],
+      temperature_2m_min: [14, 13, 12, 13, 14, 14, 15],
+      apparent_temperature_max: [26, 25, 24, 22, 25, 26, 27],
+      apparent_temperature_min: [13, 12, 11, 12, 13, 13, 14],
+      sunrise: dates.map((d) => `${d}T05:38`),
+      sunset: dates.map((d) => `${d}T19:52`),
+      uv_index_max: [8, 7, 6, 5, 8, 8, 9],
+      precipitation_probability_max: [10, 15, 20, 25, 10, 5, 5],
+      precipitation_sum: [0, 0, 0.2, 0.4, 0, 0, 0],
+      wind_speed_10m_max: [18, 16, 14, 20, 17, 15, 14],
+      wind_gusts_10m_max: [28, 25, 22, 31, 26, 23, 22],
+      wind_direction_10m_dominant: [90, 135, 180, 225, 270, 45, 0],
+    },
+  };
+
+  const normalized = normalizeWeatherPayload(baseRaw);
+
+  assert.equal(normalized.current.uvIndex, 6.4);
+  assert.equal('precipitation' in normalized.current, false);
+  assert.equal(normalized.hourly.length, 24);
+  for (const item of normalized.hourly) {
+    assert.equal('windSpeed' in item, false);
+  }
+  assert.equal(normalized.daily.length, 7);
+  for (const day of normalized.daily) {
+    assert.equal(day.hourly.length, 24);
+    for (const item of day.hourly) {
+      assert.equal('windSpeed' in item, false);
+    }
+  }
+
+  // Zero UV index (e.g. nighttime) must be preserved rather than falling back
+  const zeroUvNormalized = normalizeWeatherPayload({
+    ...baseRaw,
+    current: { ...baseRaw.current, uv_index: 0 },
+    hourly: { ...baseRaw.hourly, uv_index: hourlyTime.map(() => 5) },
+  });
+  assert.equal(zeroUvNormalized.current.uvIndex, 0);
+
+  // Fallback to hourly.uv_index[curIdx] when raw.current.uv_index is omitted
+  const { uv_index: _omitted, ...currentWithoutUv } = baseRaw.current;
+  const fallbackUvNormalized = normalizeWeatherPayload({
+    ...baseRaw,
+    current: currentWithoutUv,
+    hourly: { ...baseRaw.hourly, uv_index: hourlyTime.map((_, idx) => (idx === 14 ? 4.2 : 1)) },
+  });
+  assert.equal(fallbackUvNormalized.current.uvIndex, 4.2);
+
+  // Null when neither current.uv_index nor hourly.uv_index is present
+  const missingUvNormalized = normalizeWeatherPayload({
+    ...baseRaw,
+    current: currentWithoutUv,
+  });
+  assert.equal(missingUvNormalized.current.uvIndex, null);
 });
 
 test('Carousel slide sync marks inactive slides inert and aria-hidden while preserving focus on #poster-track', () => {

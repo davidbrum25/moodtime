@@ -78,14 +78,13 @@ export function normalizeWeatherPayload(raw) {
     feelsLike: raw.current.apparent_temperature,
     humidity: raw.current.relative_humidity_2m,
     isDay: raw.current.is_day,
-    precipitation: raw.current.precipitation,
     weatherCode: raw.current.weather_code,
     cloudCover: raw.current.cloud_cover,
     pressure: raw.current.pressure_msl,
     windSpeed: raw.current.wind_speed_10m,
     windDirection: raw.current.wind_direction_10m,
     windGusts: raw.current.wind_gusts_10m,
-    uvIndex: raw.hourly.uv_index?.[curIdx] ?? null,
+    uvIndex: raw.current.uv_index ?? raw.hourly.uv_index?.[curIdx] ?? null,
     visibilityMeters: raw.hourly.visibility?.[curIdx] ?? null,
     precipProbability: raw.hourly.precipitation_probability?.[curIdx] ?? 0,
   };
@@ -103,7 +102,6 @@ export function normalizeWeatherPayload(raw) {
       precipProb: raw.hourly.precipitation_probability?.[i] ?? 0,
       weatherCode: raw.hourly.weather_code?.[i],
       isDay: raw.hourly.is_day?.[i] ?? 1,
-      windSpeed: raw.hourly.wind_speed_10m?.[i] ?? 0,
     });
   }
 
@@ -153,7 +151,6 @@ export function normalizeWeatherPayload(raw) {
         precipProb: raw.hourly.precipitation_probability?.[idx] ?? 0,
         weatherCode: raw.hourly.weather_code?.[idx],
         isDay: raw.hourly.is_day?.[idx] ?? 1,
-        windSpeed: raw.hourly.wind_speed_10m?.[idx] ?? 0,
       };
     });
 
@@ -201,9 +198,9 @@ export function normalizeWeatherPayload(raw) {
 }
 
 /**
- * Fetch and normalize live + 24h + 7d weather from Open-Meteo.
+ * Build the trimmed Open-Meteo forecast URL for live + 24h + 7d weather.
  */
-export async function fetchWeather(lat, lon, { signal } = {}) {
+export function buildWeatherUrl(lat, lon) {
   const params = new URLSearchParams({
     latitude: Number(lat).toFixed(4),
     longitude: Number(lon).toFixed(4),
@@ -212,17 +209,16 @@ export async function fetchWeather(lat, lon, { signal } = {}) {
       'apparent_temperature',
       'relative_humidity_2m',
       'is_day',
-      'precipitation',
       'weather_code',
       'cloud_cover',
       'pressure_msl',
       'wind_speed_10m',
       'wind_direction_10m',
       'wind_gusts_10m',
+      'uv_index',
     ].join(','),
     hourly: [
       'temperature_2m',
-      'apparent_temperature',
       'relative_humidity_2m',
       'precipitation_probability',
       'weather_code',
@@ -230,10 +226,6 @@ export async function fetchWeather(lat, lon, { signal } = {}) {
       'cloud_cover',
       'pressure_msl',
       'visibility',
-      'uv_index',
-      'wind_speed_10m',
-      'wind_gusts_10m',
-      'wind_direction_10m',
     ].join(','),
     daily: [
       'weather_code',
@@ -254,7 +246,14 @@ export async function fetchWeather(lat, lon, { signal } = {}) {
     forecast_days: '7',
   });
 
-  const response = await fetch(`${FORECAST_BASE}?${params.toString()}`, { signal });
+  return `${FORECAST_BASE}?${params.toString()}`;
+}
+
+/**
+ * Fetch and normalize live + 24h + 7d weather from Open-Meteo.
+ */
+export async function fetchWeather(lat, lon, { signal } = {}) {
+  const response = await fetch(buildWeatherUrl(lat, lon), { signal });
   if (!response.ok) {
     throw new Error(`Open-Meteo HTTP ${response.status}`);
   }
