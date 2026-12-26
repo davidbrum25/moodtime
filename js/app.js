@@ -71,6 +71,9 @@ const state = {
   banner: null,
   hasRenderedOnce: false,
   motionPaused: false,
+  isPageHidden: false,
+  isPosterOffscreen: false,
+  posterVisibilityObserver: null,
   scrollObserver: null,
   hourlyHintsObserver: null,
   tempUpdateTimer: null,
@@ -1035,6 +1038,51 @@ function getNearestTrackIndex() {
   return bestIdx;
 }
 
+function markTrackScrolling() {
+  if (!els.posterTrack) return;
+  els.posterTrack.dataset.trackScrolling = 'true';
+}
+
+function clearTrackScrolling() {
+  if (!els.posterTrack) return;
+  delete els.posterTrack.dataset.trackScrolling;
+}
+
+function syncPosterAutoPause() {
+  if (!els.poster) return;
+  if (state.isPageHidden || state.isPosterOffscreen) {
+    els.poster.dataset.autoPaused = 'true';
+  } else {
+    delete els.poster.dataset.autoPaused;
+  }
+}
+
+function initPosterVisibilityPause() {
+  if (!els.poster) return;
+  state.isPageHidden = Boolean(document.hidden);
+  state.isPosterOffscreen = false;
+
+  document.addEventListener('visibilitychange', () => {
+    state.isPageHidden = Boolean(document.hidden);
+    syncPosterAutoPause();
+  });
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    state.posterVisibilityObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[entries.length - 1];
+        if (!entry) return;
+        state.isPosterOffscreen = !entry.isIntersecting;
+        syncPosterAutoPause();
+      },
+      { threshold: 0 },
+    );
+    state.posterVisibilityObserver.observe(els.poster);
+  }
+
+  syncPosterAutoPause();
+}
+
 function scrollTrackToDay(dayIndex, { instant = false } = {}) {
   const targetSlide = state.slideEls[dayIndex];
   if (!els.posterTrack || !targetSlide) return;
@@ -1046,6 +1094,7 @@ function scrollTrackToDay(dayIndex, { instant = false } = {}) {
   if (delta <= 1) {
     state.pendingDayIndex = null;
     state.pendingScrollOrigin = null;
+    clearTrackScrolling();
     return;
   }
 
@@ -1053,6 +1102,7 @@ function scrollTrackToDay(dayIndex, { instant = false } = {}) {
     state.pendingDayIndex = null;
     state.pendingScrollOrigin = null;
     state.isProgrammaticSnap = true;
+    clearTrackScrolling();
     els.posterTrack.scrollTo({ left: targetLeft, behavior: 'auto' });
     requestAnimationFrame(() => {
       state.isProgrammaticSnap = false;
@@ -1063,6 +1113,7 @@ function scrollTrackToDay(dayIndex, { instant = false } = {}) {
   state.pendingDayIndex = dayIndex;
   state.pendingScrollOrigin = els.posterTrack.scrollLeft;
   state.pendingStartedAt = performance.now();
+  markTrackScrolling();
   els.posterTrack.scrollTo({ left: targetLeft, behavior: 'smooth' });
 }
 
@@ -1108,6 +1159,9 @@ function handleTrackSettled() {
   }
 
   const settledIdx = getNearestTrackIndex();
+  clearTimeout(state.trackSettleTimer);
+  state.trackSettleTimer = null;
+  clearTrackScrolling();
   state.pendingDayIndex = null;
   state.pendingScrollOrigin = null;
 
@@ -1142,8 +1196,32 @@ function initPosterCarousel() {
 
   const supportsScrollEnd = 'onscrollend' in window;
 
+  const onTrackGestureStart = (e) => {
+    if (e.target instanceof Element && e.target.closest('button, a, input')) return;
+    clearTimeout(state.trackSettleTimer);
+    state.trackSettleTimer = null;
+    markTrackScrolling();
+  };
+
+  const onTrackGestureEnd = () => {
+    if (els.posterTrack?.dataset.trackScrolling !== 'true') return;
+    clearTimeout(state.trackSettleTimer);
+    state.trackSettleTimer = setTimeout(handleTrackSettled, 180);
+  };
+
+  els.posterTrack.addEventListener('pointerdown', onTrackGestureStart, { passive: true });
+  els.posterTrack.addEventListener('touchstart', onTrackGestureStart, { passive: true });
+  els.posterTrack.addEventListener('pointerup', onTrackGestureEnd, { passive: true });
+  els.posterTrack.addEventListener('pointercancel', onTrackGestureEnd, { passive: true });
+  els.posterTrack.addEventListener('touchend', onTrackGestureEnd, { passive: true });
+  els.posterTrack.addEventListener('touchcancel', onTrackGestureEnd, { passive: true });
+
   els.posterTrack.addEventListener('scroll', () => {
     if (state.isProgrammaticSnap) return;
+
+    markTrackScrolling();
+    clearTimeout(state.trackSettleTimer);
+    state.trackSettleTimer = null;
 
     if (state.pendingDayIndex === null) {
       if (state.trackScrollRaf === null) {
@@ -1161,7 +1239,6 @@ function initPosterCarousel() {
     }
 
     if (!supportsScrollEnd) {
-      clearTimeout(state.trackSettleTimer);
       state.trackSettleTimer = setTimeout(handleTrackSettled, 140);
     }
   }, { passive: true });
@@ -2289,6 +2366,7 @@ function init() {
   cacheElements();
   bindEvents();
   initPosterCarousel();
+  initPosterVisibilityPause();
   initDailyQuote();
   initPosterParallax();
   initInstallFlow();
