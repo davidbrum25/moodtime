@@ -7,7 +7,6 @@ import esbuild from 'esbuild';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(REPO_ROOT, 'dist');
-const DIST_ASSETS_DIR = path.join(DIST_DIR, 'assets');
 
 const STATIC_SHELL_ASSETS = [
   './',
@@ -38,24 +37,31 @@ const cssAssetUrlPlugin = {
   },
 };
 
-function findPrimaryOutput(metafile, expectedExt) {
+function findPrimaryOutput(metafile, expectedExt, targetDistDir = DIST_DIR) {
   const outputs = Object.keys(metafile.outputs).filter((file) => file.endsWith(expectedExt));
   if (outputs.length !== 1) {
     throw new Error(`Expected 1 ${expectedExt} bundle output, found ${outputs.length}: ${outputs.join(', ')}`);
   }
   const absPath = path.resolve(REPO_ROOT, outputs[0]);
-  const relFromDist = path.relative(DIST_DIR, absPath).split(path.sep).join('/');
+  const relFromDist = path.relative(targetDistDir, absPath).split(path.sep).join('/');
   return `./${relFromDist}`;
 }
 
-export async function build() {
-  fs.rmSync(DIST_DIR, { recursive: true, force: true });
-  fs.mkdirSync(DIST_ASSETS_DIR, { recursive: true });
+export async function build({ outDir = DIST_DIR } = {}) {
+  const resolvedDistDir = path.resolve(outDir);
+  const resolvedDistAssetsDir = path.join(resolvedDistDir, 'assets');
+
+  fs.rmSync(resolvedDistDir, { recursive: true, force: true });
+  fs.mkdirSync(resolvedDistAssetsDir, { recursive: true });
 
   // Copy static directories and root metadata files into dist/
-  fs.cpSync(path.join(REPO_ROOT, 'assets'), DIST_ASSETS_DIR, { recursive: true });
+  fs.cpSync(path.join(REPO_ROOT, 'assets'), resolvedDistAssetsDir, { recursive: true });
   for (const staticFile of ['manifest.webmanifest', '404.html', '_headers']) {
-    fs.copyFileSync(path.join(REPO_ROOT, staticFile), path.join(DIST_DIR, staticFile));
+    fs.copyFileSync(path.join(REPO_ROOT, staticFile), path.join(resolvedDistDir, staticFile));
+  }
+  const privacyDir = path.join(REPO_ROOT, 'privacy');
+  if (fs.existsSync(privacyDir)) {
+    fs.cpSync(privacyDir, path.join(resolvedDistDir, 'privacy'), { recursive: true });
   }
 
   // Bundle and minify JS and CSS into dist/assets/ with content hashes
@@ -67,7 +73,7 @@ export async function build() {
       minify: true,
       format: 'esm',
       target: ['es2022'],
-      outdir: 'dist/assets',
+      outdir: resolvedDistAssetsDir,
       entryNames: '[name].[hash]',
       metafile: true,
     }),
@@ -76,15 +82,15 @@ export async function build() {
       entryPoints: ['styles.css'],
       bundle: true,
       minify: true,
-      outdir: 'dist/assets',
+      outdir: resolvedDistAssetsDir,
       entryNames: '[name].[hash]',
       plugins: [cssAssetUrlPlugin],
       metafile: true,
     }),
   ]);
 
-  const jsBundleRel = findPrimaryOutput(jsResult.metafile, '.js');
-  const cssBundleRel = findPrimaryOutput(cssResult.metafile, '.css');
+  const jsBundleRel = findPrimaryOutput(jsResult.metafile, '.js', resolvedDistDir);
+  const cssBundleRel = findPrimaryOutput(cssResult.metafile, '.css', resolvedDistDir);
 
   // Rewrite dist/index.html to point to content-hashed bundles
   const srcHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
@@ -101,7 +107,7 @@ export async function build() {
   if (!distHtml.includes(cssBundleRel) || !distHtml.includes(jsBundleRel)) {
     throw new Error('Failed to rewrite index.html bundle references');
   }
-  fs.writeFileSync(path.join(DIST_DIR, 'index.html'), distHtml, 'utf8');
+  fs.writeFileSync(path.join(resolvedDistDir, 'index.html'), distHtml, 'utf8');
 
   // Compute deterministic build hash for Service Worker cache version
   const manifestRaw = fs.readFileSync(path.join(REPO_ROOT, 'manifest.webmanifest'), 'utf8');
@@ -136,10 +142,10 @@ export async function build() {
   if (!distSw.includes(cacheName) || !distSw.includes(jsBundleRel) || !distSw.includes(cssBundleRel)) {
     throw new Error('Failed to rewrite sw.js cache name or SHELL_PATHS');
   }
-  fs.writeFileSync(path.join(DIST_DIR, 'sw.js'), distSw, 'utf8');
+  fs.writeFileSync(path.join(resolvedDistDir, 'sw.js'), distSw, 'utf8');
 
   return {
-    distDir: DIST_DIR,
+    distDir: resolvedDistDir,
     jsBundleRel,
     cssBundleRel,
     buildHash,

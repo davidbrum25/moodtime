@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Moodtime</string>
+    <string name="widget_name">Moodtime Clima</string>
+    <string name="widget_description">Etapa atmosférica en vivo, temperatura, viento y probabilidad de lluvia.</string>
+    <string name="widget_refresh_desc">Actualizar clima</string>
+    <string name="widget_placeholder_city">Moodtime</string>
+    <string name="widget_placeholder_stage">01 · ATMÓSFERA</string>
+    <string name="widget_placeholder_condition">Abrí la app para sincronizar</string>
+    <string name="channel_alerts_name">Alertas meteorológicas</string>
+    <string name="channel_alerts_desc">Avisos de tormenta, lluvia intensa y UV extremo.</string>
+    <string name="channel_brief_name">Resumen diario</string>
+    <string name="channel_brief_desc">Resumen atmosférico de cada mañana.</string>
+</resources>
