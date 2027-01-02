@@ -1212,3 +1212,56 @@ test('primary buttons use visible labels with trailing .sr-only context spans in
     'motion toggle handlers must not set overriding aria-label',
   );
 });
+
+test('js/app.js pools daily/hourly/slide DOM nodes, diffs mini-icon keys, persists observers, and guards redundant renders', () => {
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  // 1. Pooled state arrays and helpers for daily rows, hourly items, and empty state
+  assert.match(appJs, /dailyRowEls:\s*\[\]/);
+  assert.match(appJs, /hourlyItemEls:\s*\[\]/);
+  assert.match(appJs, /hourlyEmptyEl:\s*null/);
+  assert.match(appJs, /function createDailyRowElement\(\)/);
+  assert.match(appJs, /function createHourlyItemElement\(\)/);
+  assert.match(appJs, /function ensureHourlyEmptyElement\(\)/);
+
+  // 2. Icon-key diffing helper prevents redundant renderMiniIcon() innerHTML parses
+  assert.match(
+    appJs,
+    /function syncMiniIcon\(iconWrap,\s*weatherCode,\s*isDay\)\s*\{[\s\S]*?const iconKey = `\$\{weatherCode\}:\$\{isDay\}`;[\s\S]*?if \(iconWrap\.dataset\.iconKey === iconKey\) return;[\s\S]*?iconWrap\.dataset\.iconKey = iconKey;[\s\S]*?iconWrap\.innerHTML = renderMiniIcon\(weatherCode,\s*isDay\);/,
+  );
+
+  // 3. updatePosterSlide() reuses persistent dayTag and temp child spans without createElement/replaceChildren
+  const updatePosterSlideMatch = appJs.match(/function updatePosterSlide\([\s\S]*?\n\}/);
+  assert.ok(updatePosterSlideMatch, 'updatePosterSlide must exist');
+  assert.doesNotMatch(updatePosterSlideMatch[0], /document\.createElement\(/);
+  assert.doesNotMatch(updatePosterSlideMatch[0], /\.replaceChildren\(/);
+
+  // 4. renderSelectedDayWorkspace() updates persistent hourlyHeadingPrefix and hourlyHeadingStrong in place
+  const workspaceMatch = appJs.match(/function renderSelectedDayWorkspace\(\)[\s\S]*?\n\}/);
+  assert.ok(workspaceMatch, 'renderSelectedDayWorkspace must exist');
+  assert.doesNotMatch(workspaceMatch[0], /document\.createElement\(/);
+  assert.doesNotMatch(workspaceMatch[0], /\.replaceChildren\(/);
+
+  // 5. initHourlyScrollHints() persists state.hourlyHintsObserver and tracks first/last references
+  const hintsMatch = appJs.match(/function initHourlyScrollHints\(\)[\s\S]*?\n\}/);
+  assert.ok(hintsMatch, 'initHourlyScrollHints must exist');
+  assert.match(hintsMatch[0], /if \(!state\.hourlyHintsObserver\)/);
+  assert.doesNotMatch(hintsMatch[0], /state\.hourlyHintsObserver\s*=\s*null/);
+  assert.match(hintsMatch[0], /state\.hourlyHintsFirst/);
+  assert.match(hintsMatch[0], /state\.hourlyHintsLast/);
+
+  // 6. observeScrollReveals() skips already-observed elements via state.observedScrollReveals
+  assert.match(appJs, /observedScrollReveals:\s*new WeakSet\(\)/);
+  assert.match(appJs, /if \(state\.observedScrollReveals\.has\(el\)\) continue;/);
+
+  // 7. loadWeatherForLocation() guards pre-fetch renderAll() when state.weather is already rendered
+  const loadWeatherMatch = appJs.match(/async function loadWeatherForLocation\([\s\S]*?\n\}/);
+  assert.ok(loadWeatherMatch, 'loadWeatherForLocation must exist');
+  assert.match(loadWeatherMatch[0], /if \(!state\.weather \|\| !state\.hasRenderedOnce\)\s*\{\s*renderAll\(\);\s*\}/);
+
+  // 8. renderAll() does not invoke updateStageSwitcherChips() twice when weather is present
+  const renderAllMatch = appJs.match(/function renderAll\([\s\S]*?\n\}/);
+  assert.ok(renderAllMatch, 'renderAll must exist');
+  assert.match(renderAllMatch[0], /if \(!weather\)\s*\{\s*updateStageSwitcherChips\(\);/);
+});
+

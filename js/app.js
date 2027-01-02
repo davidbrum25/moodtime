@@ -53,6 +53,9 @@ const state = {
   renderedDaysSig: '',
   slideEls: [],
   markerEls: [],
+  dailyRowEls: [],
+  hourlyItemEls: [],
+  hourlyEmptyEl: null,
   slideStageTimers: new Map(),
   slideEnterTimers: new Map(),
   trackScrollRaf: null,
@@ -76,7 +79,10 @@ const state = {
   isPosterOffscreen: false,
   posterVisibilityObserver: null,
   scrollObserver: null,
+  observedScrollReveals: new WeakSet(),
   hourlyHintsObserver: null,
+  hourlyHintsFirst: null,
+  hourlyHintsLast: null,
   hourlyScrollRaf: null,
   hourlyResizeObserver: null,
   tempUpdateTimer: null,
@@ -136,6 +142,18 @@ function cacheElements() {
   els.motionToggleLabel = document.getElementById('motion-toggle-label');
 
   els.hourlyHeading = document.getElementById('hourly-heading');
+  if (els.hourlyHeading) {
+    let strongEl = els.hourlyHeading.querySelector('strong');
+    let prefixNode = els.hourlyHeading.firstChild;
+    if (!strongEl || !prefixNode || prefixNode.nodeType !== Node.TEXT_NODE) {
+      prefixNode = document.createTextNode('próximas ');
+      strongEl = strongEl || document.createElement('strong');
+      if (!strongEl.textContent) strongEl.textContent = 'horas';
+      els.hourlyHeading.replaceChildren(prefixNode, strongEl);
+    }
+    els.hourlyHeadingPrefix = prefixNode;
+    els.hourlyHeadingStrong = strongEl;
+  }
   els.hourlyMeta = document.getElementById('hourly-meta');
   els.hourlyPrevBtn = document.getElementById('hourly-prev-btn');
   els.hourlyNextBtn = document.getElementById('hourly-next-btn');
@@ -472,6 +490,12 @@ function createPosterSlideElement(dayIndex, { isActive = dayIndex === state.visu
 
   const dayTag = document.createElement('span');
   dayTag.className = 'poster-day-tag';
+  const dayLiveDot = document.createElement('span');
+  dayLiveDot.className = 'day-live-dot';
+  dayLiveDot.setAttribute('aria-hidden', 'true');
+  dayLiveDot.hidden = true;
+  const dayTagLabel = document.createElement('span');
+  dayTag.append(dayLiveDot, dayTagLabel);
 
   kicker.append(stageIndex, dayTag);
 
@@ -515,6 +539,12 @@ function createPosterSlideElement(dayIndex, { isActive = dayIndex === state.visu
 
   const temp = document.createElement('span');
   temp.className = 'poster-temp';
+  const tempMax = document.createElement('span');
+  tempMax.className = 'poster-temp-max';
+  const tempMin = document.createElement('span');
+  tempMin.className = 'poster-temp-min';
+  tempMin.hidden = true;
+  temp.append(tempMax, tempMin);
 
   const condition = document.createElement('p');
   condition.className = 'poster-condition';
@@ -548,12 +578,16 @@ function createPosterSlideElement(dayIndex, { isActive = dayIndex === state.visu
     emblemCurr,
     stageIndex,
     dayTag,
+    dayLiveDot,
+    dayTagLabel,
     stageLine1,
     stageLine2,
     hexBtn,
     stageHex,
     stageContrast,
     temp,
+    tempMax,
+    tempMin,
     condition,
     m1Label,
     m1Value,
@@ -689,14 +723,11 @@ function updatePosterSlide(slide, dayIndex, { immediate = false } = {}) {
 
   if (dayIndex === 0) {
     if (isPreview) {
-      refs.dayTag.textContent = 'HOY · VISTA PREVIA';
+      refs.dayLiveDot.hidden = true;
+      refs.dayTagLabel.textContent = 'HOY · VISTA PREVIA';
     } else {
-      const liveDot = document.createElement('span');
-      liveDot.className = 'day-live-dot';
-      liveDot.setAttribute('aria-hidden', 'true');
-      const labelSpan = document.createElement('span');
-      labelSpan.textContent = day.dateLabel ? `HOY · ${day.dateLabel.toUpperCase()}` : 'HOY · EN VIVO';
-      refs.dayTag.replaceChildren(liveDot, labelSpan);
+      refs.dayLiveDot.hidden = false;
+      refs.dayTagLabel.textContent = day.dateLabel ? `HOY · ${day.dateLabel.toUpperCase()}` : 'HOY · EN VIVO';
     }
 
     const { current } = weather;
@@ -704,7 +735,9 @@ function updatePosterSlide(slide, dayIndex, { immediate = false } = {}) {
     const localClock = formatClockTime(current.timeIso);
     refs.temp.classList.remove('poster-temp--range');
     refs.temp.removeAttribute('aria-label');
-    refs.temp.textContent = formatTemp(current.temp, state.unit);
+    refs.tempMax.textContent = formatTemp(current.temp, state.unit);
+    refs.tempMin.hidden = true;
+    refs.tempMin.textContent = '';
     refs.condition.textContent = `${condLabel} · ${localClock} h`;
 
     populateSlideMetrics(refs, stage.id, {
@@ -719,7 +752,8 @@ function updatePosterSlide(slide, dayIndex, { immediate = false } = {}) {
     return;
   }
 
-  refs.dayTag.textContent = isPreview
+  refs.dayLiveDot.hidden = true;
+  refs.dayTagLabel.textContent = isPreview
     ? `${dayTitle.toUpperCase()} · VISTA PREVIA`
     : `${dayTitle.toUpperCase()}${day.dateLabel ? ` · ${day.dateLabel.toUpperCase()}` : ''}`;
 
@@ -731,13 +765,9 @@ function updatePosterSlide(slide, dayIndex, { immediate = false } = {}) {
     `Máxima ${maxVal !== null ? `${maxVal} grados` : 'sin dato'}, mínima ${minVal !== null ? `${minVal} grados` : 'sin dato'}`,
   );
 
-  const maxSpan = document.createElement('span');
-  maxSpan.className = 'poster-temp-max';
-  maxSpan.textContent = maxVal !== null ? `${maxVal}°` : '--°';
-  const minSpan = document.createElement('span');
-  minSpan.className = 'poster-temp-min';
-  minSpan.textContent = minVal !== null ? ` / ${minVal}°${state.unit}` : ` / --°${state.unit}`;
-  refs.temp.replaceChildren(maxSpan, minSpan);
+  refs.tempMax.textContent = maxVal !== null ? `${maxVal}°` : '--°';
+  refs.tempMin.hidden = false;
+  refs.tempMin.textContent = minVal !== null ? ` / ${minVal}°${state.unit}` : ` / --°${state.unit}`;
 
   refs.condition.textContent = describeWmoCode(day.weatherCode, 1);
 
@@ -926,10 +956,11 @@ function announceSelectedDay(dayIndex) {
 
 function syncDailySelectedRow() {
   if (!els.dailyList) return;
-  const rows = els.dailyList.querySelectorAll('.daily-row');
-  for (let i = 0; i < rows.length; i += 1) {
-    const row = rows[i];
-    const btn = row.querySelector('[data-daily-pick]');
+  const count = els.dailyList.children.length;
+  for (let i = 0; i < count; i += 1) {
+    const row = state.dailyRowEls[i] || els.dailyList.children[i];
+    if (!row) continue;
+    const btn = row._refs?.btn || row.querySelector('[data-daily-pick]');
     const selected = i === state.selectedDayIndex;
     row.classList.toggle('is-selected', selected);
     if (btn) {
@@ -976,14 +1007,13 @@ function renderSelectedDayWorkspace() {
   }
 
   // Hourly Timeline for selected day
-  if (els.hourlyHeading) {
-    const strongEl = document.createElement('strong');
+  if (els.hourlyHeadingPrefix && els.hourlyHeadingStrong) {
     if (dayIdx === 0) {
-      strongEl.textContent = 'horas';
-      els.hourlyHeading.replaceChildren('próximas ', strongEl);
+      els.hourlyHeadingPrefix.nodeValue = 'próximas ';
+      els.hourlyHeadingStrong.textContent = 'horas';
     } else {
-      strongEl.textContent = (day.fullDayLabel || day.dayLabel || 'día').toLowerCase();
-      els.hourlyHeading.replaceChildren('horas de ', strongEl);
+      els.hourlyHeadingPrefix.nodeValue = 'horas de ';
+      els.hourlyHeadingStrong.textContent = (day.fullDayLabel || day.dayLabel || 'día').toLowerCase();
     }
   }
 
@@ -1380,9 +1410,9 @@ function renderAll({ immediate = false } = {}) {
 
   // Unit toggle
   els.unitToggleLabel.textContent = `°${state.unit}`;
-  updateStageSwitcherChips();
 
   if (!weather) {
+    updateStageSwitcherChips();
     updateDocumentTitle();
     return;
   }
@@ -1447,6 +1477,13 @@ function scrollHourlyBy(direction) {
   });
 }
 
+function syncMiniIcon(iconWrap, weatherCode, isDay) {
+  const iconKey = `${weatherCode}:${isDay}`;
+  if (iconWrap.dataset.iconKey === iconKey) return;
+  iconWrap.dataset.iconKey = iconKey;
+  iconWrap.innerHTML = renderMiniIcon(weatherCode, isDay);
+}
+
 function initHourlyScrollHints() {
   if (!els.hourlyList) return;
   updateHourlyScrollControls();
@@ -1455,144 +1492,250 @@ function initHourlyScrollHints() {
   if (typeof IntersectionObserver === 'undefined') return;
   if (typeof CSS !== 'undefined' && CSS.supports('animation-timeline', 'scroll(self inline)')) return;
 
-  if (state.hourlyHintsObserver) {
-    state.hourlyHintsObserver.disconnect();
-    state.hourlyHintsObserver = null;
-  }
-
   const first = els.hourlyList.firstElementChild;
   const last = els.hourlyList.lastElementChild;
   if (!first || !last || first === last) {
+    if (state.hourlyHintsObserver) {
+      state.hourlyHintsObserver.disconnect();
+    }
+    state.hourlyHintsFirst = null;
+    state.hourlyHintsLast = null;
     els.hourlyList.classList.remove('more-start', 'more-end');
     return;
   }
 
-  state.hourlyHintsObserver = new IntersectionObserver(
-    (entries) => {
-      for (const { target, intersectionRatio } of entries) {
-        els.hourlyList.classList.toggle(target === first ? 'more-start' : 'more-end', intersectionRatio < 1);
-      }
-    },
-    { root: els.hourlyList, threshold: 1, rootMargin: '1px' },
-  );
+  if (!state.hourlyHintsObserver) {
+    state.hourlyHintsObserver = new IntersectionObserver(
+      (entries) => {
+        for (const { target, intersectionRatio } of entries) {
+          if (target === state.hourlyHintsFirst) {
+            els.hourlyList.classList.toggle('more-start', intersectionRatio < 1);
+          } else if (target === state.hourlyHintsLast) {
+            els.hourlyList.classList.toggle('more-end', intersectionRatio < 1);
+          }
+        }
+      },
+      { root: els.hourlyList, threshold: 1, rootMargin: '1px' },
+    );
+  }
 
-  state.hourlyHintsObserver.observe(first);
-  state.hourlyHintsObserver.observe(last);
+  if (first !== state.hourlyHintsFirst) {
+    if (state.hourlyHintsFirst && state.hourlyHintsFirst !== last) {
+      state.hourlyHintsObserver.unobserve(state.hourlyHintsFirst);
+    }
+    state.hourlyHintsFirst = first;
+    state.hourlyHintsObserver.observe(first);
+  }
+
+  if (last !== state.hourlyHintsLast) {
+    if (state.hourlyHintsLast && state.hourlyHintsLast !== first) {
+      state.hourlyHintsObserver.unobserve(state.hourlyHintsLast);
+    }
+    state.hourlyHintsLast = last;
+    state.hourlyHintsObserver.observe(last);
+  }
+}
+
+function createHourlyItemElement() {
+  const itemEl = document.createElement('div');
+  itemEl.className = 'hourly-item';
+
+  const timeEl = document.createElement('span');
+  timeEl.className = 'hourly-time';
+
+  const iconWrap = document.createElement('span');
+
+  const condSr = document.createElement('span');
+  condSr.className = 'visually-hidden';
+
+  const tempEl = document.createElement('strong');
+  tempEl.className = 'hourly-temp';
+
+  const rainEl = document.createElement('span');
+  rainEl.className = 'hourly-rain';
+
+  itemEl.append(timeEl, iconWrap, condSr, tempEl, rainEl);
+  itemEl._refs = {
+    timeEl,
+    iconWrap,
+    condSr,
+    tempEl,
+    rainEl,
+  };
+  return itemEl;
+}
+
+function ensureHourlyEmptyElement() {
+  if (state.hourlyEmptyEl) return state.hourlyEmptyEl;
+  const itemEl = document.createElement('div');
+  itemEl.className = 'hourly-item';
+  const timeEl = document.createElement('span');
+  timeEl.className = 'hourly-time';
+  timeEl.textContent = 'Sin detalle';
+  const noteEl = document.createElement('span');
+  noteEl.className = 'hourly-rain';
+  noteEl.textContent = 'Actualizá para ver horas';
+  itemEl.append(timeEl, noteEl);
+  state.hourlyEmptyEl = itemEl;
+  return itemEl;
 }
 
 function renderHourly(hourly) {
-  const frag = document.createDocumentFragment();
   if (!Array.isArray(hourly) || hourly.length === 0) {
-    const itemEl = document.createElement('div');
-    itemEl.className = 'hourly-item';
-    const timeEl = document.createElement('span');
-    timeEl.className = 'hourly-time';
-    timeEl.textContent = 'Sin detalle';
-    const noteEl = document.createElement('span');
-    noteEl.className = 'hourly-rain';
-    noteEl.textContent = 'Actualizá para ver horas';
-    itemEl.append(timeEl, noteEl);
-    frag.appendChild(itemEl);
-    els.hourlyList.replaceChildren(frag);
+    const emptyEl = ensureHourlyEmptyElement();
+    if (els.hourlyList.firstElementChild !== emptyEl || els.hourlyList.childElementCount !== 1) {
+      els.hourlyList.replaceChildren(emptyEl);
+    }
     initHourlyScrollHints();
     return;
   }
 
-  for (const item of hourly) {
-    const itemEl = document.createElement('div');
-    itemEl.className = item.isNow ? 'hourly-item is-now' : 'hourly-item';
-
-    const timeEl = document.createElement('span');
-    timeEl.className = 'hourly-time';
-    timeEl.textContent = item.hourLabel;
-
-    const iconWrap = document.createElement('span');
-    iconWrap.innerHTML = renderMiniIcon(item.weatherCode, item.isDay);
-
-    const condSr = document.createElement('span');
-    condSr.className = 'visually-hidden';
-    condSr.textContent = describeWmoCode(item.weatherCode, item.isDay);
-
-    const tempEl = document.createElement('strong');
-    tempEl.className = 'hourly-temp';
-    tempEl.textContent = `${convertTemp(item.temp, state.unit)}°`;
-
-    const rainEl = document.createElement('span');
-    rainEl.className = 'hourly-rain';
-    rainEl.textContent = item.precipProb >= 15 ? `${item.precipProb}%` : '';
-
-    itemEl.append(timeEl, iconWrap, condSr, tempEl, rainEl);
-    frag.appendChild(itemEl);
+  if (state.hourlyEmptyEl && state.hourlyEmptyEl.parentNode === els.hourlyList) {
+    state.hourlyEmptyEl.remove();
   }
-  els.hourlyList.replaceChildren(frag);
+
+  const count = hourly.length;
+  while (state.hourlyItemEls.length < count) {
+    state.hourlyItemEls.push(createHourlyItemElement());
+  }
+
+  for (let i = 0; i < count; i += 1) {
+    const item = hourly[i];
+    const itemEl = state.hourlyItemEls[i];
+    const refs = itemEl._refs;
+
+    itemEl.classList.toggle('is-now', Boolean(item.isNow));
+    refs.timeEl.textContent = item.hourLabel;
+    syncMiniIcon(refs.iconWrap, item.weatherCode, item.isDay);
+    refs.condSr.textContent = describeWmoCode(item.weatherCode, item.isDay);
+    refs.tempEl.textContent = `${convertTemp(item.temp, state.unit)}°`;
+    refs.rainEl.textContent = item.precipProb >= 15 ? `${item.precipProb}%` : '';
+  }
+
+  while (els.hourlyList.children.length > count) {
+    els.hourlyList.lastElementChild.remove();
+  }
+
+  if (els.hourlyList.children.length < count) {
+    const frag = document.createDocumentFragment();
+    for (let i = els.hourlyList.children.length; i < count; i += 1) {
+      frag.appendChild(state.hourlyItemEls[i]);
+    }
+    els.hourlyList.appendChild(frag);
+  }
+
   initHourlyScrollHints();
 }
 
-function renderDaily(daily, weekMin, weekMax) {
-  const frag = document.createDocumentFragment();
-  const span = Math.max(1, (weekMax ?? 30) - (weekMin ?? 0));
+function createDailyRowElement() {
+  const li = document.createElement('li');
+  li.className = 'daily-row scroll-reveal';
 
-  for (let i = 0; i < daily.length; i += 1) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'daily-row-btn';
+
+  const dayCol = document.createElement('div');
+  dayCol.className = 'daily-day';
+  const dayStrong = document.createElement('strong');
+  const daySpan = document.createElement('span');
+  dayCol.append(dayStrong, daySpan);
+
+  const iconWrap = document.createElement('span');
+
+  const condEl = document.createElement('span');
+  condEl.className = 'daily-cond';
+
+  const rangeGroup = document.createElement('div');
+  rangeGroup.className = 'daily-range-group';
+
+  const minEl = document.createElement('span');
+  minEl.className = 'daily-min';
+
+  const track = document.createElement('div');
+  track.className = 'daily-bar-track';
+  track.setAttribute('aria-hidden', 'true');
+
+  const fill = document.createElement('span');
+  fill.className = 'daily-bar-fill';
+  track.appendChild(fill);
+
+  const maxEl = document.createElement('strong');
+  maxEl.className = 'daily-max';
+
+  rangeGroup.append(minEl, track, maxEl);
+  btn.append(dayCol, iconWrap, condEl, rangeGroup);
+  li.appendChild(btn);
+
+  li._refs = {
+    btn,
+    dayStrong,
+    daySpan,
+    iconWrap,
+    condEl,
+    minEl,
+    fill,
+    maxEl,
+  };
+  return li;
+}
+
+function renderDaily(daily, weekMin, weekMax) {
+  const span = Math.max(1, (weekMax ?? 30) - (weekMin ?? 0));
+  const count = daily.length;
+
+  while (state.dailyRowEls.length < count) {
+    state.dailyRowEls.push(createDailyRowElement());
+  }
+
+  for (let i = 0; i < count; i += 1) {
     const day = daily[i];
     const selected = i === state.selectedDayIndex;
+    const li = state.dailyRowEls[i];
+    const refs = li._refs;
 
-    const li = document.createElement('li');
-    li.className = selected ? 'daily-row scroll-reveal is-selected' : 'daily-row scroll-reveal';
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'daily-row-btn';
-    btn.dataset.dailyPick = String(i);
+    li.classList.toggle('is-selected', selected);
+    refs.btn.dataset.dailyPick = String(i);
     if (selected) {
-      btn.setAttribute('aria-current', 'true');
+      refs.btn.setAttribute('aria-current', 'true');
+    } else {
+      refs.btn.removeAttribute('aria-current');
     }
 
-    const dayCol = document.createElement('div');
-    dayCol.className = 'daily-day';
-    const dayStrong = document.createElement('strong');
-    dayStrong.textContent = day.dayLabel;
-    const daySpan = document.createElement('span');
-    daySpan.textContent = day.dateLabel;
-    dayCol.append(dayStrong, daySpan);
+    refs.dayStrong.textContent = day.dayLabel;
+    refs.daySpan.textContent = day.dateLabel;
+    syncMiniIcon(refs.iconWrap, day.weatherCode, 1);
 
-    const iconWrap = document.createElement('span');
-    iconWrap.innerHTML = renderMiniIcon(day.weatherCode, 1);
-
-    const condEl = document.createElement('span');
-    condEl.className = 'daily-cond';
     const condText = describeWmoCode(day.weatherCode, 1);
-    condEl.textContent = day.precipProbMax >= 25 ? `${condText} · ${day.precipProbMax}%` : condText;
+    refs.condEl.textContent = day.precipProbMax >= 25 ? `${condText} · ${day.precipProbMax}%` : condText;
 
-    const rangeGroup = document.createElement('div');
-    rangeGroup.className = 'daily-range-group';
+    refs.minEl.textContent = `${convertTemp(day.tempMin, state.unit)}°`;
 
-    const minEl = document.createElement('span');
-    minEl.className = 'daily-min';
-    minEl.textContent = `${convertTemp(day.tempMin, state.unit)}°`;
-
-    const track = document.createElement('div');
-    track.className = 'daily-bar-track';
-    track.setAttribute('aria-hidden', 'true');
-
-    const fill = document.createElement('span');
-    fill.className = 'daily-bar-fill';
     const startPct = Math.max(0, Math.min(100, (((day.tempMin ?? weekMin) - weekMin) / span) * 100));
     const widthPct = Math.max(8, Math.min(100 - startPct, (((day.tempMax ?? weekMax) - (day.tempMin ?? weekMin)) / span) * 100));
-    fill.style.setProperty('--bar-start', `${startPct.toFixed(1)}%`);
-    fill.style.setProperty('--bar-width', `${widthPct.toFixed(1)}%`);
-    track.appendChild(fill);
+    refs.fill.style.setProperty('--bar-start', `${startPct.toFixed(1)}%`);
+    refs.fill.style.setProperty('--bar-width', `${widthPct.toFixed(1)}%`);
 
-    const maxEl = document.createElement('strong');
-    maxEl.className = 'daily-max';
-    maxEl.textContent = `${convertTemp(day.tempMax, state.unit)}°`;
-
-    rangeGroup.append(minEl, track, maxEl);
-    btn.append(dayCol, iconWrap, condEl, rangeGroup);
-    li.appendChild(btn);
-    frag.appendChild(li);
+    refs.maxEl.textContent = `${convertTemp(day.tempMax, state.unit)}°`;
   }
-  els.dailyList.replaceChildren(frag);
-  observeScrollReveals(els.dailyList);
+
+  while (els.dailyList.children.length > count) {
+    const removed = els.dailyList.lastElementChild;
+    if (state.scrollObserver && removed) {
+      state.scrollObserver.unobserve(removed);
+      state.observedScrollReveals.delete(removed);
+    }
+    removed?.remove();
+  }
+
+  if (els.dailyList.children.length < count) {
+    const frag = document.createDocumentFragment();
+    for (let i = els.dailyList.children.length; i < count; i += 1) {
+      frag.appendChild(state.dailyRowEls[i]);
+    }
+    els.dailyList.appendChild(frag);
+    observeScrollReveals(els.dailyList);
+  }
 }
 
 function applyResolvedWeather(
@@ -1735,7 +1878,9 @@ async function loadWeatherForLocation(
   if (!silent) {
     els.refreshBtn?.classList.add('is-refreshing');
   }
-  renderAll();
+  if (!state.weather || !state.hasRenderedOnce) {
+    renderAll();
+  }
 
   try {
     const weather = await fetchWeather(loc.lat, loc.lon, { signal: state.weatherAbort.signal });
@@ -2276,6 +2421,7 @@ function initScrollRevealFallback() {
         if (entry.isIntersecting) {
           entry.target.classList.add('is-revealed');
           state.scrollObserver.unobserve(entry.target);
+          state.observedScrollReveals.delete(entry.target);
         }
       }
     },
@@ -2288,6 +2434,8 @@ function initScrollRevealFallback() {
 function observeScrollReveals(root = document) {
   if (!state.scrollObserver) return;
   for (const el of root.querySelectorAll('.scroll-reveal:not(.is-revealed)')) {
+    if (state.observedScrollReveals.has(el)) continue;
+    state.observedScrollReveals.add(el);
     state.scrollObserver.observe(el);
   }
 }
