@@ -259,6 +259,126 @@ export async function queryGeoPermission() {
   }
 }
 
+export const GEO_GRACE_MS = 500;
+
+/**
+ * Race browser geolocation against a speculative fallback weather fetch behind a short
+ * grace window. If geolocation succeeds before the speculative fallback renders, the
+ * speculative fetch is aborted so the user's real city renders directly. If geolocation
+ * stalls past the grace window, the speculative fallback renders immediately while still
+ * allowing a later GPS fix to upgrade the forecast if the request is still current.
+ */
+export function raceGeoWithSpeculativeFallback({
+  requestPosition,
+  fetchFallbackWeather,
+  graceMs = GEO_GRACE_MS,
+  isCurrent = () => true,
+  onSpeculativeReady,
+  onSpeculativeError,
+  onGeoResolved,
+  onGeoFailed,
+}) {
+  const speculativeAbort = new AbortController();
+
+  let geoSettled = false;
+  let geoSucceeded = false;
+  let graceElapsed = false;
+  let speculativeSettled = false;
+  let speculativeWeather = null;
+  let speculativeErr = null;
+  let speculativeDelivered = false;
+  let speculativeErrorDelivered = false;
+  let graceTimer = null;
+
+  const clearGraceTimer = () => {
+    if (graceTimer !== null) {
+      clearTimeout(graceTimer);
+      graceTimer = null;
+    }
+  };
+
+  speculativeAbort.signal.addEventListener('abort', clearGraceTimer, { once: true });
+
+  const tryDeliverSpeculative = () => {
+    if (geoSucceeded || speculativeDelivered || !isCurrent() || speculativeAbort.signal.aborted) {
+      return;
+    }
+    if (!graceElapsed && !geoSettled) return;
+
+    if (speculativeWeather) {
+      speculativeDelivered = true;
+      onSpeculativeReady?.(speculativeWeather, { geoFailed: geoSettled && !geoSucceeded });
+      return;
+    }
+
+    if (speculativeErr && !speculativeErrorDelivered) {
+      if (speculativeErr?.name === 'AbortError') return;
+      speculativeErrorDelivered = true;
+      onSpeculativeError?.(speculativeErr, { geoFailed: geoSettled && !geoSucceeded });
+    }
+  };
+
+  const speculativePromise = Promise.resolve()
+    .then(() => fetchFallbackWeather(speculativeAbort.signal))
+    .then(
+      (weather) => {
+        speculativeSettled = true;
+        speculativeWeather = weather;
+        tryDeliverSpeculative();
+        return weather;
+      },
+      (err) => {
+        speculativeSettled = true;
+        speculativeErr = err;
+        tryDeliverSpeculative();
+        return null;
+      },
+    );
+
+  const geoPromise = Promise.resolve()
+    .then(() => requestPosition())
+    .catch(() => ({ ok: false, reason: 'unavailable' }));
+
+  graceTimer = setTimeout(() => {
+    graceTimer = null;
+    graceElapsed = true;
+    tryDeliverSpeculative();
+  }, Math.max(0, graceMs));
+
+  const waitForSpeculative = async () => {
+    if (!speculativeSettled) {
+      await speculativePromise;
+    }
+    tryDeliverSpeculative();
+  };
+
+  const done = geoPromise.then(async (pos) => {
+    clearGraceTimer();
+    geoSettled = true;
+
+    if (!isCurrent()) {
+      speculativeAbort.abort();
+      return { status: 'superseded', pos };
+    }
+
+    if (pos?.ok) {
+      geoSucceeded = true;
+      speculativeAbort.abort();
+      await onGeoResolved?.(pos, { speculativeApplied: speculativeDelivered });
+      return { status: 'geo', pos, speculativeApplied: speculativeDelivered };
+    }
+
+    await onGeoFailed?.(pos, {
+      speculativeApplied: speculativeDelivered,
+      speculativeErrorDelivered,
+      waitForSpeculative,
+    });
+    return { status: 'fallback', pos, speculativeApplied: speculativeDelivered };
+  });
+
+  return { speculativeAbort, done };
+}
+
 /**
  * Request the user's browser coordinates with clean reason codes on failure.
  */
