@@ -340,57 +340,20 @@ export function formatCoordsLabel(lat, lon) {
   return `${latAbs}° ${latHem}, ${lonAbs}° ${lonHem}`;
 }
 
-/**
- * Reverse geocode coordinates with BigDataCloud -> Nominatim -> coordinate fallback.
- */
-export async function reverseGeocode(lat, lon, { signal } = {}) {
-  try {
-    const params = new URLSearchParams({
-      latitude: String(lat),
-      longitude: String(lon),
-      localityLanguage: 'es',
-    });
-    const res = await fetch(`${REVERSE_BDC}?${params.toString()}`, { signal });
-    if (res.ok) {
-      const data = await res.json();
-      const picked = extractReverseCity(data, lat, lon);
-      if (picked.name) return picked;
-    }
-  } catch (err) {
-    if (err?.name === 'AbortError') throw err;
-  }
+export const REVERSE_GEOCODE_HEDGE_MS = 800;
+export const REVERSE_GEOCODE_TIMEOUT_MS = 3500;
 
-  try {
-    const params = new URLSearchParams({
-      format: 'jsonv2',
-      lat: String(lat),
-      lon: String(lon),
-      'accept-language': 'es',
-    });
-    const res = await fetch(`${REVERSE_NOMINATIM}?${params.toString()}`, { signal });
-    if (res.ok) {
-      const data = await res.json();
-      const addr = data?.address || {};
-      const name = cleanPlaceName(addr.city || addr.town || addr.village || addr.municipality || addr.state);
-      const region = cleanPlaceName(addr.state || '');
-      const country = cleanPlaceName(addr.country || '');
-      const countryCode = cleanPlaceName(addr.country_code || '').toUpperCase();
-      if (name) {
-        return {
-          name,
-          region: region && region !== name ? region : '',
-          country,
-          countryCode,
-          lat: Number(lat),
-          lon: Number(lon),
-          timezone: '',
-        };
-      }
-    }
-  } catch (err) {
-    if (err?.name === 'AbortError') throw err;
+function createAbortError(reason) {
+  if (reason?.name === 'AbortError') return reason;
+  if (typeof DOMException !== 'undefined') {
+    return new DOMException('The operation was aborted.', 'AbortError');
   }
+  const err = new Error('The operation was aborted.');
+  err.name = 'AbortError';
+  return err;
+}
 
+function buildCoordsFallback(lat, lon) {
   return {
     name: formatCoordsLabel(lat, lon),
     region: '',
@@ -400,4 +363,214 @@ export async function reverseGeocode(lat, lon, { signal } = {}) {
     lon: Number(lon),
     timezone: '',
   };
+}
+
+async function fetchBdcReverse(lat, lon, signal) {
+  const params = new URLSearchParams({
+    latitude: String(lat),
+    longitude: String(lon),
+    localityLanguage: 'es',
+  });
+  const res = await fetch(`${REVERSE_BDC}?${params.toString()}`, { signal });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const hasPlaceName = Boolean(
+    cleanPlaceName(data?.locality)
+    || cleanPlaceName(data?.city)
+    || cleanPlaceName(data?.principalSubdivision),
+  );
+  if (!hasPlaceName) return null;
+  const picked = extractReverseCity(data, lat, lon);
+  return picked.name ? picked : null;
+}
+
+async function fetchNominatimReverse(lat, lon, signal) {
+  const params = new URLSearchParams({
+    format: 'jsonv2',
+    lat: String(lat),
+    lon: String(lon),
+    'accept-language': 'es',
+  });
+  const res = await fetch(`${REVERSE_NOMINATIM}?${params.toString()}`, { signal });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const addr = data?.address || {};
+  const name = cleanPlaceName(addr.city || addr.town || addr.village || addr.municipality || addr.state);
+  const region = cleanPlaceName(addr.state || '');
+  const country = cleanPlaceName(addr.country || '');
+  const countryCode = cleanPlaceName(addr.country_code || '').toUpperCase();
+  if (!name) return null;
+  return {
+    name,
+    region: region && region !== name ? region : '',
+    country,
+    countryCode,
+    lat: Number(lat),
+    lon: Number(lon),
+    timezone: '',
+  };
+}
+
+/**
+ * Reverse geocode coordinates with hedged BigDataCloud -> Nominatim -> coordinate fallback.
+ * Launches BigDataCloud first and only starts Nominatim if BigDataCloud fails or exceeds
+ * the hedge delay, aborting the slower provider once a valid city label is resolved.
+ */
+export function reverseGeocode(
+  lat,
+  lon,
+  {
+    signal,
+    hedgeDelayMs = REVERSE_GEOCODE_HEDGE_MS,
+    timeoutMs = REVERSE_GEOCODE_TIMEOUT_MS,
+  } = {},
+) {
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError(signal.reason));
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let bdcDone = false;
+    let nomStarted = false;
+    let nomDone = false;
+    let hedgeTimer = null;
+    let bdcTimeoutTimer = null;
+    let nomTimeoutTimer = null;
+
+    const bdcController = new AbortController();
+    let nomController = null;
+
+    const cleanup = () => {
+      if (hedgeTimer !== null) {
+        clearTimeout(hedgeTimer);
+        hedgeTimer = null;
+      }
+      if (bdcTimeoutTimer !== null) {
+        clearTimeout(bdcTimeoutTimer);
+        bdcTimeoutTimer = null;
+      }
+      if (nomTimeoutTimer !== null) {
+        clearTimeout(nomTimeoutTimer);
+        nomTimeoutTimer = null;
+      }
+      if (signal) {
+        signal.removeEventListener('abort', onCallerAbort);
+      }
+    };
+
+    const finishResolve = (result) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(result);
+    };
+
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      bdcController.abort();
+      nomController?.abort();
+      reject(err);
+    };
+
+    const onCallerAbort = () => {
+      finishReject(createAbortError(signal.reason));
+    };
+
+    if (signal) {
+      signal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+
+    const startNominatim = () => {
+      if (settled || nomStarted) return;
+      nomStarted = true;
+      if (hedgeTimer !== null) {
+        clearTimeout(hedgeTimer);
+        hedgeTimer = null;
+      }
+
+      nomController = new AbortController();
+      nomTimeoutTimer = setTimeout(() => {
+        nomController.abort();
+      }, Math.max(0, timeoutMs));
+
+      fetchNominatimReverse(lat, lon, nomController.signal)
+        .then(
+          (picked) => {
+            if (nomTimeoutTimer !== null) {
+              clearTimeout(nomTimeoutTimer);
+              nomTimeoutTimer = null;
+            }
+            nomDone = true;
+            if (settled) return;
+            if (picked) {
+              bdcController.abort();
+              finishResolve(picked);
+              return;
+            }
+            if (bdcDone) {
+              finishResolve(buildCoordsFallback(lat, lon));
+            }
+          },
+          () => {
+            if (nomTimeoutTimer !== null) {
+              clearTimeout(nomTimeoutTimer);
+              nomTimeoutTimer = null;
+            }
+            nomDone = true;
+            if (settled) return;
+            if (bdcDone) {
+              finishResolve(buildCoordsFallback(lat, lon));
+            }
+          },
+        );
+    };
+
+    bdcTimeoutTimer = setTimeout(() => {
+      bdcController.abort();
+    }, Math.max(0, timeoutMs));
+
+    hedgeTimer = setTimeout(startNominatim, Math.max(0, hedgeDelayMs));
+
+    fetchBdcReverse(lat, lon, bdcController.signal)
+      .then(
+        (picked) => {
+          if (bdcTimeoutTimer !== null) {
+            clearTimeout(bdcTimeoutTimer);
+            bdcTimeoutTimer = null;
+          }
+          bdcDone = true;
+          if (settled) return;
+          if (picked) {
+            nomController?.abort();
+            finishResolve(picked);
+            return;
+          }
+          if (!nomStarted) {
+            startNominatim();
+            return;
+          }
+          if (nomDone) {
+            finishResolve(buildCoordsFallback(lat, lon));
+          }
+        },
+        () => {
+          if (bdcTimeoutTimer !== null) {
+            clearTimeout(bdcTimeoutTimer);
+            bdcTimeoutTimer = null;
+          }
+          bdcDone = true;
+          if (settled) return;
+          if (!nomStarted) {
+            startNominatim();
+            return;
+          }
+          if (nomDone) {
+            finishResolve(buildCoordsFallback(lat, lon));
+          }
+        },
+      );
+  });
 }

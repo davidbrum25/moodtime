@@ -24,6 +24,7 @@ import {
 
 import {
   DEFAULT_CITY,
+  GEO_GRACE_MS,
   QUICK_CITIES,
   WEATHER_CACHE_FRESH_MS,
   loadSavedLocation,
@@ -36,6 +37,7 @@ import {
   loadUnit,
   saveUnit,
   formatLocationSubtitle,
+  raceGeoWithSpeculativeFallback,
   requestBrowserPosition,
 } from './location.js';
 
@@ -65,6 +67,7 @@ const state = {
   retryLocation: null,
   locationRequestSeq: 0,
   weatherAbort: null,
+  speculativeAbort: null,
   searchAbort: null,
   searchTimer: null,
   lastGeoFailedReason: null,
@@ -1675,19 +1678,24 @@ async function fetchGeoWeatherAndLabel(pos, { signal, fallbackLoc = null, reques
     return { loc: reusedLoc, weather };
   }
 
+  let resolvedGeoLoc = null;
+  let geocodeSettled = false;
+
   const weatherPromise = fetchWeather(pos.lat, pos.lon, { signal });
-  const geocodePromise = reverseGeocode(pos.lat, pos.lon)
-    .then((resolved) => ({ ...resolved, mode: 'geo' }))
-    .catch(() => null);
+  const geocodePromise = reverseGeocode(pos.lat, pos.lon, { signal })
+    .then((resolved) => {
+      resolvedGeoLoc = { ...resolved, mode: 'geo' };
+      geocodeSettled = true;
+      return resolvedGeoLoc;
+    })
+    .catch(() => {
+      geocodeSettled = true;
+      return null;
+    });
 
   const weather = await weatherPromise;
-  const resolvedFast = await Promise.race([
-    geocodePromise,
-    new Promise((resolve) => setTimeout(() => resolve(undefined), 250)),
-  ]);
-
-  if (resolvedFast) {
-    return { loc: resolvedFast, weather };
+  if (resolvedGeoLoc) {
+    return { loc: resolvedGeoLoc, weather };
   }
 
   const fallbackGeoLoc = {
@@ -1701,7 +1709,7 @@ async function fetchGeoWeatherAndLabel(pos, { signal, fallbackLoc = null, reques
     timezone: weather?.meta?.timezone || '',
   };
 
-  if (resolvedFast === undefined) {
+  if (!geocodeSettled) {
     geocodePromise.then((lateLoc) => {
       if (!lateLoc || signal?.aborted || state.locationRequestSeq !== requestSeq) return;
       state.location = lateLoc;
@@ -1715,11 +1723,19 @@ async function fetchGeoWeatherAndLabel(pos, { signal, fallbackLoc = null, reques
   return { loc: fallbackGeoLoc, weather };
 }
 
+function abortSpeculativeFallback() {
+  if (state.speculativeAbort) {
+    state.speculativeAbort.abort();
+    state.speculativeAbort = null;
+  }
+}
+
 async function loadWeatherForLocation(
   loc,
   { announce = false, clearBannerOnOk = false, silent = false } = {},
 ) {
   const requestSeq = ++state.locationRequestSeq;
+  abortSpeculativeFallback();
   state.location = loc;
   state.retryLocation = loc;
   if (state.weatherAbort) state.weatherAbort.abort();
@@ -1759,76 +1775,38 @@ function setGpsLocating(locating) {
   els.desktopGpsTrigger?.classList.toggle('is-locating', locating);
 }
 
-async function detectUserLocation({ triggeredByUser = false } = {}) {
-  const requestSeq = ++state.locationRequestSeq;
-  setGpsLocating(true);
+function showGeoFailureBanner(pos, fallbackLoc, { triggeredByUser = false } = {}) {
+  state.lastGeoFailedReason = pos.reason;
+
+  const reasonText = pos.reason === 'denied'
+    ? `Permiso de ubicación denegado · Mostrando ${fallbackLoc.name}`
+    : pos.reason === 'unsupported'
+      ? `Tu navegador no soporta geolocalización · Mostrando ${fallbackLoc.name}`
+      : `No pudimos detectar tu ubicación · Mostrando ${fallbackLoc.name}`;
+
   if (triggeredByUser) {
-    els.dialogGpsNote.textContent = 'Solicitando permiso de ubicación…';
-  }
-  if (!state.isLoading || triggeredByUser) {
-    setBanner({
-      tone: 'info',
-      message: 'Detectando tu ubicación actual… Podés elegir una ciudad manualmente en cualquier momento.',
-      actions: [
-        {
-          label: 'Elegir ciudad',
-          onClick: () => openCityDialog(),
-        },
-      ],
-    });
-  } else {
-    setPosterLoading(true, {
-      message: 'Detectando tu ubicación…',
-      state: 'loading',
-    });
+    els.dialogGpsNote.textContent = pos.reason === 'denied'
+      ? 'El navegador bloqueó el acceso a la ubicación. Podés habilitarlo o buscar una ciudad abajo.'
+      : 'No se pudo obtener la posición GPS. Buscá tu ciudad abajo.';
   }
 
-  let pos;
-  try {
-    pos = await requestBrowserPosition({
-      timeout: triggeredByUser ? 9000 : 7000,
-      maximumAge: 300000,
-    });
-  } finally {
-    setGpsLocating(false);
-  }
+  setBanner({
+    tone: 'info',
+    message: reasonText,
+    actions: [
+      {
+        label: 'Elegir ciudad',
+        onClick: () => openCityDialog(),
+      },
+      ...(pos.reason !== 'unsupported'
+        ? [{ label: 'Reintentar GPS', onClick: () => detectUserLocation({ triggeredByUser: true }) }]
+        : []),
+    ],
+  });
+}
 
+async function applyDetectedPosition(pos, { requestSeq, triggeredByUser = false } = {}) {
   if (state.locationRequestSeq !== requestSeq) return;
-
-  if (!pos.ok) {
-    state.lastGeoFailedReason = pos.reason;
-    const saved = loadSavedLocation();
-    const fallbackLoc = saved || DEFAULT_CITY;
-
-    const reasonText = pos.reason === 'denied'
-      ? `Permiso de ubicación denegado · Mostrando ${fallbackLoc.name}`
-      : pos.reason === 'unsupported'
-        ? `Tu navegador no soporta geolocalización · Mostrando ${fallbackLoc.name}`
-        : `No pudimos detectar tu ubicación · Mostrando ${fallbackLoc.name}`;
-
-    if (triggeredByUser) {
-      els.dialogGpsNote.textContent = pos.reason === 'denied'
-        ? 'El navegador bloqueó el acceso a la ubicación. Podés habilitarlo o buscar una ciudad abajo.'
-        : 'No se pudo obtener la posición GPS. Buscá tu ciudad abajo.';
-    }
-
-    setBanner({
-      tone: 'info',
-      message: reasonText,
-      actions: [
-        {
-          label: 'Elegir ciudad',
-          onClick: () => openCityDialog(),
-        },
-        ...(pos.reason !== 'unsupported'
-          ? [{ label: 'Reintentar GPS', onClick: () => detectUserLocation({ triggeredByUser: true }) }]
-          : []),
-      ],
-    });
-
-    await loadWeatherForLocation(fallbackLoc, { announce: true, clearBannerOnOk: false });
-    return;
-  }
 
   if (state.isLoading) {
     setPosterLoading(true, {
@@ -1879,6 +1857,114 @@ async function detectUserLocation({ triggeredByUser = false } = {}) {
   }
 }
 
+async function detectUserLocation({ triggeredByUser = false } = {}) {
+  const requestSeq = ++state.locationRequestSeq;
+  abortSpeculativeFallback();
+  setGpsLocating(true);
+  if (triggeredByUser) {
+    els.dialogGpsNote.textContent = 'Solicitando permiso de ubicación…';
+  }
+  if (!state.isLoading || triggeredByUser) {
+    setBanner({
+      tone: 'info',
+      message: 'Detectando tu ubicación actual… Podés elegir una ciudad manualmente en cualquier momento.',
+      actions: [
+        {
+          label: 'Elegir ciudad',
+          onClick: () => openCityDialog(),
+        },
+      ],
+    });
+  } else {
+    setPosterLoading(true, {
+      message: 'Detectando tu ubicación…',
+      state: 'loading',
+    });
+  }
+
+  const isFirstVisitStartup = !triggeredByUser && !loadSavedLocation() && !state.weather;
+  if (isFirstVisitStartup) {
+    const { speculativeAbort, done } = raceGeoWithSpeculativeFallback({
+      requestPosition: () => requestBrowserPosition({ timeout: 7000, maximumAge: 300000 }),
+      fetchFallbackWeather: (signal) => fetchWeather(DEFAULT_CITY.lat, DEFAULT_CITY.lon, { signal }),
+      graceMs: GEO_GRACE_MS,
+      isCurrent: () => state.locationRequestSeq === requestSeq,
+      onSpeculativeReady: (weather, { geoFailed }) => {
+        if (state.locationRequestSeq !== requestSeq) return;
+        state.retryLocation = DEFAULT_CITY;
+        applyResolvedWeather(DEFAULT_CITY, weather, {
+          announce: geoFailed,
+          clearBannerOnOk: false,
+        });
+      },
+      onSpeculativeError: (err) => {
+        if (state.locationRequestSeq !== requestSeq) return;
+        handleWeatherFetchError(DEFAULT_CITY, err, {
+          silent: false,
+          retryFn: () => loadWeatherForLocation(DEFAULT_CITY, { announce: true, clearBannerOnOk: true }),
+        });
+      },
+      onGeoResolved: async (pos) => {
+        if (state.locationRequestSeq === requestSeq) {
+          setGpsLocating(false);
+        }
+        await applyDetectedPosition(pos, { requestSeq, triggeredByUser: false });
+      },
+      onGeoFailed: async (pos, { speculativeApplied, waitForSpeculative }) => {
+        if (state.locationRequestSeq === requestSeq) {
+          setGpsLocating(false);
+        }
+        if (state.locationRequestSeq !== requestSeq) return;
+        const fallbackLoc = loadSavedLocation() || DEFAULT_CITY;
+        showGeoFailureBanner(pos, fallbackLoc, { triggeredByUser: false });
+        if (fallbackLoc === DEFAULT_CITY) {
+          if (!speculativeApplied) {
+            await waitForSpeculative();
+          }
+          return;
+        }
+        await loadWeatherForLocation(fallbackLoc, { announce: true, clearBannerOnOk: false });
+      },
+    });
+    state.speculativeAbort = speculativeAbort;
+    try {
+      await done;
+    } finally {
+      if (state.speculativeAbort === speculativeAbort) {
+        state.speculativeAbort = null;
+      }
+      if (state.locationRequestSeq === requestSeq) {
+        setGpsLocating(false);
+      }
+    }
+    return;
+  }
+
+  let pos;
+  try {
+    pos = await requestBrowserPosition({
+      timeout: triggeredByUser ? 9000 : 7000,
+      maximumAge: 300000,
+    });
+  } finally {
+    if (state.locationRequestSeq === requestSeq) {
+      setGpsLocating(false);
+    }
+  }
+
+  if (state.locationRequestSeq !== requestSeq) return;
+
+  if (!pos.ok) {
+    const saved = loadSavedLocation();
+    const fallbackLoc = saved || DEFAULT_CITY;
+    showGeoFailureBanner(pos, fallbackLoc, { triggeredByUser });
+    await loadWeatherForLocation(fallbackLoc, { announce: true, clearBannerOnOk: false });
+    return;
+  }
+
+  await applyDetectedPosition(pos, { requestSeq, triggeredByUser });
+}
+
 async function refreshGeoInBackground(savedLoc) {
   const bootSeq = state.locationRequestSeq;
   const pos = await requestBrowserPosition({ timeout: 5000, maximumAge: 600000 });
@@ -1886,6 +1972,7 @@ async function refreshGeoInBackground(savedLoc) {
   if (isNearLocation(savedLoc, pos)) return;
 
   const requestSeq = ++state.locationRequestSeq;
+  abortSpeculativeFallback();
   if (state.weatherAbort) state.weatherAbort.abort();
   state.weatherAbort = new AbortController();
 
