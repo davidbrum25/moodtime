@@ -2518,4 +2518,22 @@ function init() {
   detectUserLocation({ triggeredByUser: false });
 }
 
+function activateAsyncFonts() {
+  for (const link of document.querySelectorAll('link[data-async-fonts]')) {
+    if (link.media === 'all') continue;
+    const enable = () => {
+      link.media = 'all';
+    };
+    if (link.sheet) {
+      enable();
+      continue;
+    }
+    link.addEventListener('load', enable, { once: true });
+    if (link.sheet) {
+      enable();
+    }
+  }
+}
+
+activateAsyncFonts();
 document.addEventListener('DOMContentLoaded', init);
