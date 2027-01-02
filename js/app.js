@@ -1,3 +1,4 @@
+import { activateAsyncFonts } from './async-fonts.js';
 import {
   STAGES,
   resolveStage,
@@ -38,6 +39,8 @@ import {
   formatLocationSubtitle,
   requestBrowserPosition,
 } from './location.js';
+
+activateAsyncFonts();
 
 const state = {
   location: null,

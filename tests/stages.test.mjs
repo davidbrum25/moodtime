@@ -1212,3 +1212,43 @@ test('primary buttons use visible labels with trailing .sr-only context spans in
     'motion toggle handlers must not set overriding aria-label',
   );
 });
+
+test('index.html loads Google Fonts asynchronously with media="print" data-async-fonts, noscript fallback, and activateAsyncFonts activates links', async () => {
+  const { activateAsyncFonts } = await import('../js/async-fonts.js');
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+
+  assert.match(
+    html,
+    /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*display=swap" media="print" data-async-fonts>/,
+    'index.html must load Google Fonts with media="print" data-async-fonts',
+  );
+  assert.match(
+    html,
+    /<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*display=swap"><\/noscript>/,
+    'index.html must include a noscript stylesheet fallback for Google Fonts',
+  );
+  assert.doesNotMatch(html, /\bonload=/i, 'index.html must not contain inline onload handlers');
+
+  const alreadyLoadedLink = { media: 'print', sheet: {}, addEventListener() {} };
+  let loadCallback = null;
+  const pendingLink = {
+    media: 'print',
+    sheet: null,
+    addEventListener(event, cb) {
+      if (event === 'load') loadCallback = cb;
+    },
+  };
+  const fakeDoc = {
+    querySelectorAll(selector) {
+      assert.equal(selector, 'link[rel="stylesheet"][media="print"][data-async-fonts]');
+      return [alreadyLoadedLink, pendingLink];
+    },
+  };
+
+  activateAsyncFonts(fakeDoc);
+  assert.equal(alreadyLoadedLink.media, 'all', 'already-loaded font link must switch to media="all"');
+  assert.equal(pendingLink.media, 'print', 'pending font link stays print until load');
+  assert.equal(typeof loadCallback, 'function', 'pending font link must register load listener');
+  loadCallback();
+  assert.equal(pendingLink.media, 'all', 'pending font link switches to media="all" on load');
+});
