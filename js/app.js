@@ -54,6 +54,7 @@ const state = {
   slideEls: [],
   markerEls: [],
   slideStageTimers: new Map(),
+  slideStageRafs: new Map(),
   slideEnterTimers: new Map(),
   trackScrollRaf: null,
   trackSettleTimer: null,
@@ -75,11 +76,13 @@ const state = {
   isPageHidden: false,
   isPosterOffscreen: false,
   posterVisibilityObserver: null,
+  posterParallaxResizeObserver: null,
   scrollObserver: null,
   hourlyHintsObserver: null,
   hourlyScrollRaf: null,
   hourlyResizeObserver: null,
   tempUpdateTimer: null,
+  tempUpdateRaf: null,
   deferredInstallPrompt: null,
 };
 
@@ -351,6 +354,12 @@ function transitionSlideStage(slide, dayIndex, nextStageId, { immediate = false 
   const refs = slide._refs;
   const prevStageId = slide.dataset.renderedStage || null;
   clearTimeout(state.slideStageTimers.get(slide));
+  state.slideStageTimers.delete(slide);
+  const pendingStageRaf = state.slideStageRafs.get(slide);
+  if (pendingStageRaf !== undefined) {
+    cancelAnimationFrame(pendingStageRaf);
+    state.slideStageRafs.delete(slide);
+  }
 
   const currSlot = `day-${dayIndex}-curr`;
   const prevSlot = `day-${dayIndex}-prev`;
@@ -372,32 +381,35 @@ function transitionSlideStage(slide, dayIndex, nextStageId, { immediate = false 
   refs.bgPrev.dataset.stage = prevStageId;
   refs.bgPrev.innerHTML = renderStageAtmosphere(prevStageId, prevSlot);
   refs.bgPrev.classList.remove('is-exiting');
-  void refs.bgPrev.offsetWidth;
-  refs.bgPrev.classList.add('is-exiting');
 
   refs.emblemPrev.innerHTML = renderStageEmblem(prevStageId, prevSlot);
   refs.emblemPrev.classList.remove('is-exiting');
-  void refs.emblemPrev.offsetWidth;
-  refs.emblemPrev.classList.add('is-exiting');
 
   refs.bgCurr.removeAttribute('data-reveal');
   refs.bgCurr.dataset.stage = nextStageId;
   refs.bgCurr.innerHTML = renderStageAtmosphere(nextStageId, currSlot);
-  void refs.bgCurr.offsetWidth;
-  refs.bgCurr.dataset.reveal = nextStageId;
 
   refs.emblemCurr.innerHTML = renderStageEmblem(nextStageId, currSlot);
   slide.dataset.renderedStage = nextStageId;
   replaySlideEntrance(slide);
 
-  const timer = setTimeout(() => {
-    refs.bgPrev.classList.remove('is-exiting');
-    refs.bgPrev.replaceChildren();
-    refs.emblemPrev.classList.remove('is-exiting');
-    refs.emblemPrev.replaceChildren();
-    refs.bgCurr.removeAttribute('data-reveal');
-  }, 860);
-  state.slideStageTimers.set(slide, timer);
+  const stageRaf = requestAnimationFrame(() => {
+    state.slideStageRafs.delete(slide);
+    refs.bgPrev.classList.add('is-exiting');
+    refs.emblemPrev.classList.add('is-exiting');
+    refs.bgCurr.dataset.reveal = nextStageId;
+
+    const timer = setTimeout(() => {
+      state.slideStageTimers.delete(slide);
+      refs.bgPrev.classList.remove('is-exiting');
+      refs.bgPrev.replaceChildren();
+      refs.emblemPrev.classList.remove('is-exiting');
+      refs.emblemPrev.replaceChildren();
+      refs.bgCurr.removeAttribute('data-reveal');
+    }, 860);
+    state.slideStageTimers.set(slide, timer);
+  });
+  state.slideStageRafs.set(slide, stageRaf);
 }
 
 function syncSlideInteractivity(slide, isActive) {
@@ -573,8 +585,10 @@ function ensurePosterPool(daily) {
 
   for (const timer of state.slideStageTimers.values()) clearTimeout(timer);
   for (const timer of state.slideEnterTimers.values()) clearTimeout(timer);
+  for (const rafId of state.slideStageRafs.values()) cancelAnimationFrame(rafId);
   state.slideStageTimers.clear();
   state.slideEnterTimers.clear();
+  state.slideStageRafs.clear();
 
   const slideFrag = document.createDocumentFragment();
   const markerFrag = document.createDocumentFragment();
@@ -1000,7 +1014,7 @@ function renderSelectedDayWorkspace() {
   renderHourly(targetHourly);
   if (els.hourlyList) {
     els.hourlyList.scrollLeft = 0;
-    updateHourlyScrollControls();
+    scheduleHourlyScrollControlsUpdate();
   }
 
   // Highlight selected day in 7-day forecast list
@@ -1449,8 +1463,7 @@ function scrollHourlyBy(direction) {
 
 function initHourlyScrollHints() {
   if (!els.hourlyList) return;
-  updateHourlyScrollControls();
-  requestAnimationFrame(updateHourlyScrollControls);
+  scheduleHourlyScrollControlsUpdate();
 
   if (typeof IntersectionObserver === 'undefined') return;
   if (typeof CSS !== 'undefined' && CSS.supports('animation-timeline', 'scroll(self inline)')) return;
@@ -2066,18 +2079,28 @@ function installClosedByFallback(dialog) {
 
 function triggerTempUpdatePop() {
   clearTimeout(state.tempUpdateTimer);
+  state.tempUpdateTimer = null;
+  if (state.tempUpdateRaf !== null) {
+    cancelAnimationFrame(state.tempUpdateRaf);
+    state.tempUpdateRaf = null;
+  }
   const activeTemp = state.slideEls[state.selectedDayIndex]?._refs?.temp;
   const targets = [activeTemp, ...document.querySelectorAll('.atmo-value')].filter(Boolean);
   for (const el of targets) {
     el.classList.remove('is-updating');
-    void el.offsetWidth;
-    el.classList.add('is-updating');
   }
-  state.tempUpdateTimer = setTimeout(() => {
+  state.tempUpdateRaf = requestAnimationFrame(() => {
+    state.tempUpdateRaf = null;
     for (const el of targets) {
-      el.classList.remove('is-updating');
+      el.classList.add('is-updating');
     }
-  }, 360);
+    state.tempUpdateTimer = setTimeout(() => {
+      state.tempUpdateTimer = null;
+      for (const el of targets) {
+        el.classList.remove('is-updating');
+      }
+    }, 360);
+  });
 }
 
 function bindEvents() {
@@ -2155,10 +2178,11 @@ function bindEvents() {
   els.hourlyNextBtn?.addEventListener('click', () => scrollHourlyBy(1));
   els.hourlyList?.addEventListener('scroll', scheduleHourlyScrollControlsUpdate, { passive: true });
   els.hourlyList?.addEventListener('scrollend', updateHourlyScrollControls, { passive: true });
-  window.addEventListener('resize', scheduleHourlyScrollControlsUpdate, { passive: true });
   if (els.hourlyList && typeof ResizeObserver !== 'undefined') {
     state.hourlyResizeObserver = new ResizeObserver(scheduleHourlyScrollControlsUpdate);
     state.hourlyResizeObserver.observe(els.hourlyList);
+  } else {
+    window.addEventListener('resize', scheduleHourlyScrollControlsUpdate, { passive: true });
   }
 
   els.unitToggleBtn.addEventListener('click', () => {
@@ -2412,17 +2436,50 @@ function initPosterParallax() {
   let rafId = null;
   let targetX = 0;
   let targetY = 0;
+  let cachedRect = null;
+
+  const measurePoster = () => {
+    cachedRect = els.poster.getBoundingClientRect();
+    return cachedRect;
+  };
+
+  const invalidateRect = () => {
+    cachedRect = null;
+  };
+
+  if (typeof ResizeObserver !== 'undefined') {
+    if (state.posterParallaxResizeObserver) {
+      state.posterParallaxResizeObserver.disconnect();
+    }
+    state.posterParallaxResizeObserver = new ResizeObserver(() => {
+      if (state.isPosterOffscreen) {
+        cachedRect = null;
+        return;
+      }
+      measurePoster();
+    });
+    state.posterParallaxResizeObserver.observe(els.poster);
+  } else {
+    window.addEventListener('resize', invalidateRect, { passive: true });
+  }
+
+  window.addEventListener('scroll', invalidateRect, { passive: true });
 
   const commit = () => {
     rafId = null;
-    if (state.motionPaused) return;
+    if (state.motionPaused || state.isPosterOffscreen) return;
     els.poster.style.setProperty('--poster-px', targetX.toFixed(3));
     els.poster.style.setProperty('--poster-py', targetY.toFixed(3));
   };
 
+  els.poster.addEventListener('pointerenter', () => {
+    if (state.motionPaused || state.isPosterOffscreen) return;
+    measurePoster();
+  });
+
   els.poster.addEventListener('pointermove', (e) => {
-    if (state.motionPaused) return;
-    const rect = els.poster.getBoundingClientRect();
+    if (state.motionPaused || state.isPosterOffscreen) return;
+    const rect = cachedRect || measurePoster();
     if (!rect.width || !rect.height) return;
     targetX = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width - 0.5) * 2));
     targetY = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.5) * 2));
@@ -2518,4 +2575,17 @@ function init() {
   detectUserLocation({ triggeredByUser: false });
 }
 
-document.addEventListener('DOMContentLoaded', init);
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', init);
+}
+
+export const __test = {
+  state,
+  els,
+  transitionSlideStage,
+  initHourlyScrollHints,
+  scheduleHourlyScrollControlsUpdate,
+  updateHourlyScrollControls,
+  triggerTempUpdatePop,
+  initPosterParallax,
+};
