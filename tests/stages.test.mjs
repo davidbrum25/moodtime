@@ -305,7 +305,13 @@ test('HTML uses neutral loading splash, preconnect hint, and CSS hides stage swi
   assert.match(html, /<link rel="canonical" href="https:\/\/brusan\.ar\/moodtime\/">/, 'HTML must declare canonical brusan.ar/moodtime/');
   assert.match(html, /<meta property="og:image" content="https:\/\/brusan\.ar\/assets\/og\/moodtime\.jpg">/, 'HTML must declare og:image');
   assert.doesNotMatch(html, /rel="preload"[^>]*paper-tooth\.png/, 'HTML must not preload paper-tooth.png');
-  assert.match(html, /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*display=swap">/, 'HTML must load Google Fonts stylesheet with display=swap');
+  const fontLinkMatch = html.match(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]*display=swap)" media="print" data-async-fonts>/);
+  assert.ok(fontLinkMatch, 'HTML must load Google Fonts stylesheet asynchronously with media="print", data-async-fonts, and display=swap');
+  assert.ok(
+    html.includes(`<noscript><link rel="stylesheet" href="${fontLinkMatch[1]}"></noscript>`),
+    'HTML must provide a <noscript> fallback for Google Fonts using the same URL',
+  );
+  assert.doesNotMatch(fontLinkMatch[1], /Outfit:wght@[^&]*900/, 'HTML must not request unused Outfit weight 900');
   assert.doesNotMatch(html, /\bonload=/i, 'HTML must not contain inline onload handlers under strict CSP');
   assert.match(html, /href="\.\/styles\.css"/, 'source HTML must reference relative ./styles.css');
   assert.match(html, /src="\.\/js\/app\.js"/, 'source HTML must reference relative ./js/app.js');
@@ -584,7 +590,13 @@ test('esbuild produces content-hashed minified bundles, rewritten dist/index.htm
   assert.ok(distHtml.includes(`href="${result.cssBundleRel}"`), 'dist/index.html must reference hashed CSS bundle');
   assert.ok(distHtml.includes(`src="${result.jsBundleRel}"`), 'dist/index.html must reference hashed JS bundle');
   assert.doesNotMatch(distHtml, /rel="preload"[^>]*paper-tooth\.png/, 'dist/index.html must not preload paper-tooth.png');
-  assert.match(distHtml, /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*display=swap">/, 'dist/index.html must load Google Fonts stylesheet with display=swap');
+  const distFontLinkMatch = distHtml.match(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]*display=swap)" media="print" data-async-fonts>/);
+  assert.ok(distFontLinkMatch, 'dist/index.html must load Google Fonts stylesheet asynchronously with media="print", data-async-fonts, and display=swap');
+  assert.ok(
+    distHtml.includes(`<noscript><link rel="stylesheet" href="${distFontLinkMatch[1]}"></noscript>`),
+    'dist/index.html must provide a <noscript> fallback for Google Fonts using the same URL',
+  );
+  assert.doesNotMatch(distFontLinkMatch[1], /Outfit:wght@[^&]*900/, 'dist/index.html must not request unused Outfit weight 900');
   assert.doesNotMatch(distHtml, /\bonload=/i, 'dist/index.html must not contain inline onload handlers under strict CSP');
 
   // Source JS must stay clean of ?v= query strings and preserve updateViaCache: 'none'
@@ -1210,5 +1222,20 @@ test('primary buttons use visible labels with trailing .sr-only context spans in
     appJs,
     /(?:motionToggleBtn|btn)\.setAttribute\(\s*['"]aria-label['"]/,
     'motion toggle handlers must not set overriding aria-label',
+  );
+});
+
+test('js/app.js activates async Google Fonts stylesheet via link.media = all without inline handlers', () => {
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(
+    appJs,
+    /function activateAsyncFonts\(\)\s*\{[\s\S]*?document\.querySelectorAll\('link\[data-async-fonts\]'\)[\s\S]*?link\.media\s*=\s*'all';[\s\S]*?if\s*\(link\.sheet\)\s*\{[\s\S]*?link\.addEventListener\('load',\s*enable,\s*\{\s*once:\s*true\s*\}\);[\s\S]*?if\s*\(link\.sheet\)\s*\{/,
+    'activateAsyncFonts must query link[data-async-fonts], switch link.media = "all", check link.sheet before and after attaching a one-time load listener',
+  );
+  assert.match(
+    appJs,
+    /activateAsyncFonts\(\);\s*document\.addEventListener\('DOMContentLoaded',\s*init\);/,
+    'js/app.js must call activateAsyncFonts() at module top level before DOMContentLoaded init',
   );
 });
